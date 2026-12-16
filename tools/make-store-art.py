@@ -46,7 +46,9 @@ def svg(px: int, small: bool = False) -> str:
     only the wolf and the loupe."""
     tiny = px <= 20
     head = head_path()
-    scale = 0.92 if tiny else (0.88 if small else 0.80)
+    scale = 0.96 if tiny else (0.92 if small else 0.80)
+    # Small sizes sit on dark title bars and taskbars: a lighter plate keeps the tile visible there.
+    top, bottom = ("#4A9C96", "#1F6466") if small else ("#2F7A76", "#0E3A3E")
     ring_w = 13 if tiny else (9 if small else 6.5)
     ring_r = 38 if tiny else 31
     fill = IVORY if small else f"url(#iv{px})"
@@ -63,7 +65,7 @@ def svg(px: int, small: bool = False) -> str:
         nose = f'<path d="M117 174 L139 174 L128 188 Z" fill="{INK}" stroke="{INK}" stroke-width="7" stroke-linejoin="round"/>'
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="{px}" height="{px}">
 <defs>
-<linearGradient id="g{px}" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#2F7A76"/><stop offset="1" stop-color="#0E3A3E"/></linearGradient>
+<linearGradient id="g{px}" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient>
 <radialGradient id="h{px}" cx=".2" cy=".1" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
 <linearGradient id="iv{px}" x1=".15" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#FFFDF7"/><stop offset=".55" stop-color="{IVORY}"/><stop offset="1" stop-color="#E4D9C5"/></linearGradient>
 <linearGradient id="am{px}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F8C062"/><stop offset="1" stop-color="#E0922A"/></linearGradient>
