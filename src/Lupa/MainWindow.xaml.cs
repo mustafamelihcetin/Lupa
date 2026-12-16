@@ -524,7 +524,7 @@ public partial class MainWindow : Window
                     CrashKind.SuddenReset => Loc.T("Turned off with no warning", "Uyarısız kapandı"),
                     CrashKind.PowerButton => Loc.T("Power button held down", "Güç tuşuna basılı tutuldu"),
                     CrashKind.GpuReset => Loc.T("Screen may have gone black for a moment", "Ekran bir an kararmış olabilir"),
-                    CrashKind.DiskError => Loc.T("A disk could not read or write", "Bir disk okuyamadı ya da yazamadı"),
+                    CrashKind.DiskError => Loc.T($"{Diagnosis.DiskOf(e.Detail)} could not read or write", $"{Diagnosis.DiskOf(e.Detail)} okuyamadı ya da yazamadı"),
                     CrashKind.HardwareError => e.IsStop ? Loc.T("The hardware stopped the PC", "Donanım bilgisayarı durdurdu") : Loc.T("Fixed by the hardware itself", "Donanım kendisi düzeltti"),
                     _ => "",
                 };

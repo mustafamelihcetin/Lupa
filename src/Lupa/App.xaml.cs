@@ -10,8 +10,12 @@ namespace Lupa;
 /// <summary>Everything one read of the System log gives.</summary>
 public sealed record Snapshot(List<CrashEvent> Events, List<ChangeEvent> Changes, DateTime HistoryStart, List<MemoryTest> MemoryTests, List<CrashEvent> Apps)
 {
-    public static Snapshot Read() =>
-        new(EventSource.Read(), EventSource.ReadChanges(), EventSource.HistoryStart(), EventSource.ReadMemoryTests(), EventSource.ReadApps());
+    public static Snapshot Read()
+    {
+        var disks = DiskModels.Read();
+        Diagnosis.DiskModel = n => disks.TryGetValue(n, out var m) ? m : null;
+        return new(EventSource.Read(), EventSource.ReadChanges(), EventSource.HistoryStart(), EventSource.ReadMemoryTests(), EventSource.ReadApps());
+    }
 }
 
 public partial class App : Application

@@ -171,10 +171,19 @@ public static class Diagnosis
     /// <summary>The device part of a disk warning's detail ("\Device\Harddisk6\DR9 · paging error (disk 51)").</summary>
     private static string DeviceOf(string? detail) => detail?.Split(" · ")[0] ?? Loc.T("A disk", "Bir disk");
 
-    /// <summary>"\Device\Harddisk6\DR9" → "Harddisk6".</summary>
-    private static string DiskOf(string? detail)
+    /// <summary>The model of disk number N ("Samsung SSD 980 1TB"), when the app can look it up; null otherwise.</summary>
+    public static Func<int, string?>? DiskModel { get; set; }
+
+    /// <summary>
+    /// "\Device\Harddisk6\DR9" → its model, "Samsung SSD 980 1TB", when the disk is still attached;
+    /// otherwise "Harddisk6" (a USB drive that is gone can't be looked up).
+    /// </summary>
+    public static string DiskOf(string? detail)
     {
         var parts = DeviceOf(detail).Split('\\', StringSplitOptions.RemoveEmptyEntries);
-        return parts.FirstOrDefault(p => p.StartsWith("Harddisk", StringComparison.OrdinalIgnoreCase)) ?? parts.LastOrDefault() ?? "disk";
+        var disk = parts.FirstOrDefault(p => p.StartsWith("Harddisk", StringComparison.OrdinalIgnoreCase));
+        if (disk is not null && int.TryParse(disk["Harddisk".Length..], out int n) && DiskModel?.Invoke(n) is { Length: > 0 } model)
+            return model;
+        return disk ?? parts.LastOrDefault() ?? "disk";
     }
 }
