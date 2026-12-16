@@ -900,9 +900,9 @@ public partial class MainWindow : Window
     // ---- brand ----
 
     /// <summary>
-    /// The interface takes its colours from the icon, the way Leica keeps its red to the badge: the crimson stays in
-    /// the icon (and red keeps meaning "crash"), controls use the lens's warm ivory on dark and a warm graphite on
-    /// light, and links use the soft coral of the icon's pulse line. Light or dark itself follows Windows.
+    /// The interface takes its colours from the icon: controls use the loupe's ivory on dark and the plate's deep
+    /// petrol on light, and links use the plate's teal. The amber of the crack stays in the icon, because amber
+    /// already means "warning" in the lists, and red keeps meaning "crash". Light or dark itself follows Windows.
     /// </summary>
     private void ApplyBrand()
     {
@@ -911,19 +911,19 @@ public partial class MainWindow : Window
         void Set(string key, uint argb) => Resources[key] = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
         if (dark)
         {
-            Set("AccentFillColorDefaultBrush", 0xFFEDE4D8);   // lens ivory
-            Set("AccentFillColorSecondaryBrush", 0xFFF5EEE4);
-            Set("AccentFillColorTertiaryBrush", 0xFFDCD2C4);
-            Set("AccentTextFillColorPrimaryBrush", 0xFFF2A79D); // pulse coral, softened
-            Set("TextOnAccentFillColorPrimaryBrush", 0xFF231A17);
+            Set("AccentFillColorDefaultBrush", 0xFFEFE9DD);   // the loupe's ivory
+            Set("AccentFillColorSecondaryBrush", 0xFFF6F1E7);
+            Set("AccentFillColorTertiaryBrush", 0xFFDDD6C8);
+            Set("AccentTextFillColorPrimaryBrush", 0xFF8ED2C7); // the plate's teal, lifted for dark
+            Set("TextOnAccentFillColorPrimaryBrush", 0xFF0D3034); // deep petrol on ivory
         }
         else
         {
-            Set("AccentFillColorDefaultBrush", 0xFF2B2422);   // warm graphite
-            Set("AccentFillColorSecondaryBrush", 0xFF3D3431);
-            Set("AccentFillColorTertiaryBrush", 0xFF4A403C);
-            Set("AccentTextFillColorPrimaryBrush", 0xFF8A2D26); // icon crimson, deep
-            Set("TextOnAccentFillColorPrimaryBrush", 0xFFFBF7F2);
+            Set("AccentFillColorDefaultBrush", 0xFF1D5A5B);   // the plate's deep petrol
+            Set("AccentFillColorSecondaryBrush", 0xFF256868);
+            Set("AccentFillColorTertiaryBrush", 0xFF2F7575);
+            Set("AccentTextFillColorPrimaryBrush", 0xFF16605E); // petrol, dark enough for text on white
+            Set("TextOnAccentFillColorPrimaryBrush", 0xFFF6F1E7); // ivory on petrol
         }
     }
 
