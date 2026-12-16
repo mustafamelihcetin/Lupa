@@ -93,7 +93,6 @@ public partial class MainWindow : Window
         CausesNote.Text = Loc.T("How much of the last 30 days' evidence points at each cause. A share of the evidence, not a probability.",
                                 "Son 30 günde kaydedilenlerin her nedene ne kadar işaret ettiği. Kanıtın dağılımıdır, olasılık değil.");
         ReadoutTitle.Text = Loc.T("Last 30 days", "Son 30 gün");
-        HeatTitle.Text = Loc.T("Every day on record", "Kayıttaki her gün");
         WhyTitle.Text = Loc.T("Why Lupa thinks so", "Lupa neden böyle düşünüyor");
         DemoText.Text = Loc.T("Example data — not your PC.", "Örnek veri — senin bilgisayarın değil.");
         DemoBack.Content = Loc.T("Back to my PC", "Bilgisayarıma dön");
@@ -183,7 +182,7 @@ public partial class MainWindow : Window
         PageEvents.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
         PageHardware.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
         PageChanges.Visibility = i == 3 ? Visibility.Visible : Visibility.Collapsed;
-        if (i == 0) DrawHeat();
+        if (i == 0) DrawScope();
     }
 
     // ---- data ----
@@ -214,11 +213,11 @@ public partial class MainWindow : Window
         _notes = notes;
         _verdict = Summary.Decide(sorted, now, snap.MemoryTests);
 
-        ShowVerdict(_verdict, sorted.Count(e => e.IsStop && e.Time >= now.AddDays(-Summary.RecentDays)));
+        ShowVerdict(_verdict);
         ShowAttempt();
         ShowCauses(Causes.Split(sorted, now, snap.MemoryTests));
         ShowReadouts(sorted, now);
-        DrawHeat();
+        DrawScope();
         ShowReasons();
         ShowLists();
         ShowHardware(sorted, now, snap.MemoryTests);
@@ -227,24 +226,12 @@ public partial class MainWindow : Window
 
         LastRead.Text = _demo ? Loc.T("example data", "örnek veri") : Loc.T($"Updated {DateTime.Now:HH:mm}", $"Güncellendi {DateTime.Now:HH:mm}");
         DemoBanner.Visibility = _demo ? Visibility.Visible : Visibility.Collapsed;
-        HeatNote.Text = Loc.T($"Windows keeps records back to {snap.HistoryStart:d MMMM yyyy}. Each square is a day; the darker, the more stops.",
-                              $"Windows'un kayıtları {snap.HistoryStart:d MMMM yyyy} tarihine kadar gidiyor. Her kare bir gün; koyulaştıkça kapanma artar.");
     }
 
     // ---- summary: the verdict ----
 
-    /// <summary>The instrument's graticule: a faint 24 px grid in the theme's own text colour, on the card colour.</summary>
-    private Brush Graticule()
+    private void ShowVerdict(Verdict v)
     {
-        var line = ((SolidColorBrush)Ink).Color;
-        var pen = new Pen(new SolidColorBrush(Color.FromArgb(0x0C, line.R, line.G, line.B)), 0.6);
-        var cell = new GeometryDrawing(R("CardBackgroundFillColorDefaultBrush", Colors.Transparent), pen, new RectangleGeometry(new Rect(0, 0, 24, 24)));
-        return new DrawingBrush(cell) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, 24, 24), ViewportUnits = BrushMappingMode.Absolute };
-    }
-
-    private void ShowVerdict(Verdict v, int stops30)
-    {
-        VerdictPanel.Background = Graticule();
         _tint = v.Level switch { VerdictLevel.Calm => Green, VerdictLevel.Warning => Amber, _ => Red };
         Headline.Text = v.Headline;
         FirstStep.Text = v.FirstStep;
@@ -254,48 +241,12 @@ public partial class MainWindow : Window
         int level = v.Confidence switch { Confidence.Strong => 3, Confidence.Moderate => 2, Confidence.Weak => 1, _ => 0 };
         EvidenceBar.Children.Clear();
         for (int i = 1; i <= 3; i++)
-            EvidenceBar.Children.Add(new Rectangle { Width = 26, Height = 5, RadiusX = 1, RadiusY = 1, Margin = new Thickness(0, 0, 4, 0), Fill = i <= level ? _tint : Track });
+            EvidenceBar.Children.Add(new Rectangle { Width = 24, Height = 4, RadiusX = 1, RadiusY = 1, Margin = new Thickness(0, 0, 4, 0), Fill = i <= level ? _tint : Track });
         EvidenceText.Text = v.Confidence is { } c
             ? $"{Summary.ConfidenceName(c)} · {Loc.T("last 30 days", "son 30 gün")}"
             : Loc.T("Based on the last 30 days", "Son 30 güne göre");
         EvidenceBar.Visibility = level > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        GaugeValue.Text = stops30.ToString();
-        GaugeValue.Foreground = stops30 == 0 ? Green : _tint;
-        GaugeCaption.Text = Loc.T("last 30 days", "son 30 gün"); GaugeCaption.FontSize = 10.5; GaugeCaption.MaxWidth = 80;
-        DrawGauge(level / 3.0);
         AutomationProperties.SetName(Headline, $"{v.Headline}. {EvidenceText.Text}");
-    }
-
-    /// <summary>The lens: a graduated ring, an arc as long as the evidence is strong, the 30-day count in the middle.</summary>
-    private void DrawGauge(double strength)
-    {
-        Gauge.Children.Clear();
-        const double c = 75, r = 68, start = 135, sweep = 270;
-        for (int i = 0; i <= 54; i++)
-        {
-            double a = (start + sweep * i / 54.0) * Math.PI / 180;
-            bool major = i % 9 == 0;
-            double r1 = major ? r - 9 : r - 5;
-            Gauge.Children.Add(new Line
-            {
-                X1 = c + Math.Cos(a) * r1, Y1 = c + Math.Sin(a) * r1, X2 = c + Math.Cos(a) * r, Y2 = c + Math.Sin(a) * r,
-                Stroke = major ? Ink3 : HairBrush, StrokeThickness = major ? 1.4 : 1,
-            });
-        }
-        Gauge.Children.Add(Arc(c, r - 16, start, sweep, Track, 5));
-        if (strength > 0) Gauge.Children.Add(Arc(c, r - 16, start, sweep * strength, _tint!, 5));
-        var inner = new Ellipse { Width = 2 * (r - 26), Height = 2 * (r - 26), Stroke = HairBrush, StrokeThickness = 1 };
-        Canvas.SetLeft(inner, c - (r - 26)); Canvas.SetTop(inner, c - (r - 26));
-        Gauge.Children.Add(inner);
-    }
-
-    private static System.Windows.Shapes.Path Arc(double c, double r, double fromDeg, double sweepDeg, Brush stroke, double thickness)
-    {
-        double a0 = fromDeg * Math.PI / 180, a1 = (fromDeg + sweepDeg) * Math.PI / 180;
-        var fig = new PathFigure { StartPoint = new Point(c + Math.Cos(a0) * r, c + Math.Sin(a0) * r) };
-        fig.Segments.Add(new ArcSegment(new Point(c + Math.Cos(a1) * r, c + Math.Sin(a1) * r), new Size(r, r), 0, sweepDeg > 180, SweepDirection.Clockwise, true));
-        return new System.Windows.Shapes.Path { Data = new PathGeometry([fig]), Stroke = stroke, StrokeThickness = thickness, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
     }
 
     private void ShowAttempt()
@@ -349,131 +300,176 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>The last 30 days in one line of figures; each marker has the colour of its mark on the scope.</summary>
     private void ShowReadouts(IReadOnlyList<CrashEvent> events, DateTime now)
     {
         var recent = events.Where(e => e.Time >= now.AddDays(-Summary.RecentDays)).ToList();
         Readouts.Children.Clear();
         var items = new[]
         {
-            (CrashKind.BlueScreen, Loc.T("Blue screens", "Mavi ekran"), Red),
-            (CrashKind.SuddenReset, Loc.T("Sudden resets", "Ani kapanma"), Amber),
-            (CrashKind.PowerButton, Loc.T("Forced power-offs", "Zorla kapatma"), Amber),
-            (CrashKind.HardwareError, Loc.T("Hardware errors", "Donanım hatası"), Red),
-            (CrashKind.GpuReset, Loc.T("Graphics resets", "Ekran kartı sıfırlama"), Muted),
-            (CrashKind.DiskError, Loc.T("Disk errors", "Disk hatası"), Muted),
+            (CrashKind.BlueScreen, Loc.T("blue screens", "mavi ekran"), Red),
+            (CrashKind.SuddenReset, Loc.T("sudden resets", "ani kapanma"), Amber),
+            (CrashKind.PowerButton, Loc.T("forced power-offs", "zorla kapatma"), Amber),
+            (CrashKind.HardwareError, Loc.T("hardware errors", "donanım hatası"), Red),
+            (CrashKind.GpuReset, Loc.T("graphics resets", "ekran kartı sıfırlama"), Ink3),
+            (CrashKind.DiskError, Loc.T("disk errors", "disk hatası"), Ink3),
         };
-        for (int i = 0; i < items.Length; i++)
+        foreach (var (kind, label, tint) in items)
         {
-            var (kind, label, tint) = items[i];
             int n = recent.Count(e => e.Kind == kind);
-            bool right = i % 3 != 2;
-            var cell = new Border { BorderBrush = HairBrush, BorderThickness = new Thickness(0, 1, right ? 1 : 0, 0), Padding = new Thickness(20, 14, 12, 14) };
-            var p = new StackPanel();
-            var head = new StackPanel { Orientation = Orientation.Horizontal };
-            head.Children.Add(new Rectangle { Width = 6, Height = 6, Fill = n > 0 ? tint : HairBrush, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
-            head.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Ink3, TextTrimming = TextTrimming.CharacterEllipsis });
-            p.Children.Add(head);
-            var figure = Figure(n.ToString(), 30);
-            figure.FontWeight = FontWeights.SemiBold; figure.Margin = new Thickness(0, 4, 0, 0); figure.Foreground = n > 0 ? Ink : Ink3;
-            p.Children.Add(figure);
-            cell.Child = p;
-            AutomationProperties.SetName(cell, $"{label}: {n}");
-            Readouts.Children.Add(cell);
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 32, 4) };
+            item.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = n > 0 ? tint : Brushes.Transparent, Stroke = n > 0 ? null : HairBrush, StrokeThickness = 1,
+                                            Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+            var figure = Figure(n.ToString(), 20);
+            figure.FontWeight = FontWeights.SemiBold; figure.Foreground = n > 0 ? Ink : Ink3; figure.VerticalAlignment = VerticalAlignment.Center;
+            item.Children.Add(figure);
+            item.Children.Add(new TextBlock { Text = label, FontSize = 14, Foreground = Ink2, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            AutomationProperties.SetName(item, $"{label}: {n}");
+            Readouts.Children.Add(item);
         }
     }
 
-    private void OnHeatSize(object sender, SizeChangedEventArgs e)
+    private void OnScopeSize(object sender, SizeChangedEventArgs e)
     {
-        if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5) DrawHeat();
+        bool wider = Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5;
+        bool taller = sender == VerdictBlock && Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 0.5;
+        if (wider || taller) DrawScope();
     }
+
+    /// <summary>The colour of an event's mark: red for a blue screen or fatal hardware error, amber for a reset, muted for a warning.</summary>
+    private Brush MarkTint(CrashEvent e) => e.Kind switch
+    {
+        CrashKind.BlueScreen => Red,
+        CrashKind.HardwareError when e.IsStop => Red,
+        CrashKind.SuddenReset or CrashKind.PowerButton => Amber,
+        _ => Ink3,
+    };
 
     /// <summary>
-    /// A calendar of every day on record: weeks across, Monday to Sunday down. A square darkens with the stops
-    /// that day; a day with only warnings gets a small dot; a day after which crashes rose gets an accent outline.
+    /// The scope: every day on record as a thin line (a stop rises from it, a warning sits under it), and a loupe over the
+    /// last 30 days, drawing them magnified. Thin focus lines tie the 30 days on the line to the loupe. This is the page's
+    /// one picture, and it is the data itself: Lupa looks closely at the recent past.
     /// </summary>
-    private void DrawHeat()
+    private void DrawScope()
     {
-        Heatmap.Children.Clear();
-        HeatLegend.Children.Clear();
-        double w = Heatmap.ActualWidth;
+        Scope.Children.Clear();
+        double w = ScopeHost.ActualWidth;
         if (w <= 0 || _current is null) return;
 
-        var first = _historyStart.Date.AddDays(-(((int)_historyStart.DayOfWeek + 6) % 7));
         var today = DateTime.Today;
-        int weeks = (int)((today - first).TotalDays / 7) + 1;
-        const double labelW = 34, top = 18, gap = 3;
-        double cell = Math.Clamp((w - labelW) / weeks - gap, 6, 26);
-        Heatmap.Height = top + 7 * (cell + gap) + 2;
-        var stops = _shown.Where(e => e.IsStop).GroupBy(e => e.Time.Date).ToDictionary(g => g.Key, g => g.ToList());
-        var warns = _shown.Where(e => !e.IsStop).GroupBy(e => e.Time.Date).ToDictionary(g => g.Key, g => g.Count());
-        var linked = _linked.Select(s => s.Day.Date).ToHashSet();
-        var color = ((SolidColorBrush)Red).Color;
+        var start = _historyStart.Date < today.AddDays(-29) ? _historyStart.Date : today.AddDays(-29);
+        int total = (int)(today - start).TotalDays + 1;
+        // The loupe on the right, the verdict beside it; on a narrow column the loupe gives way and the verdict takes the row.
+        bool loupe = w >= 560;
+        double D = loupe ? Math.Clamp(w * 0.24, 160, 216) : 0, rad = D / 2;
+        double cx = w - rad - 2, cy = rad + 4;
+        double verdictWidth = loupe ? w - D - 48 : w;
+        if (double.IsNaN(VerdictBlock.Width) || Math.Abs(VerdictBlock.Width - verdictWidth) > 0.5) VerdictBlock.Width = verdictWidth;
+        double baseY = Math.Max(loupe ? D + 48 : 0, VerdictBlock.ActualHeight + 48);
+        Scope.Width = w;
+        Scope.Height = baseY + 32;
+        double X(DateTime day) => (day - start).TotalDays / total * w;
 
-        string[] days = Loc.IsTurkish ? ["Pzt", "", "Çar", "", "Cum", "", ""] : ["Mon", "", "Wed", "", "Fri", "", ""];
-        for (int d = 0; d < 7; d++)
-            if (days[d].Length > 0)
-            {
-                var t = new TextBlock { Text = days[d], FontSize = 10.5, Foreground = Ink3 };
-                Canvas.SetLeft(t, 0); Canvas.SetTop(t, top + d * (cell + gap) + cell / 2 - 7);
-                Heatmap.Children.Add(t);
-            }
+        var byDay = _shown.GroupBy(e => e.Time.Date).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Time).ToList());
+        var focusFrom = today.AddDays(-29);
 
-        string? lastMonth = null;
-        for (int wk = 0; wk < weeks; wk++)
+        Line Hair(double x1, double y1, double x2, double y2, Brush b, double t = 1) =>
+            new() { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = b, StrokeThickness = t, SnapsToDevicePixels = true };
+        void Add(UIElement el, double left = double.NaN, double top = double.NaN)
         {
-            double x = labelW + wk * (cell + gap);
-            var monday = first.AddDays(wk * 7);
-            string month = monday.AddDays(3).ToString("MMM");
-            if (month != lastMonth && x + 40 < w)
+            if (!double.IsNaN(left)) Canvas.SetLeft(el, left);
+            if (!double.IsNaN(top)) Canvas.SetTop(el, top);
+            Scope.Children.Add(el);
+        }
+
+        // The record: one line, the 30 days in focus drawn heavier.
+        Add(Hair(0, baseY, w, baseY, HairBrush));
+        Add(Hair(X(focusFrom), baseY, w, baseY, Accent, 2));
+        for (var day = start; day <= today; day = day.AddDays(1))
+        {
+            if (!byDay.TryGetValue(day, out var list)) continue;
+            double x = X(day) + w / total / 2;
+            var stops = list.Where(e => e.IsStop).ToList();
+            if (stops.Count > 0)
+                Add(Hair(x, baseY - 1, x, baseY - Math.Min(32, 10 + 6 * (stops.Count - 1)), MarkTint(stops[^1]), 2));
+            else
+                Add(new Ellipse { Width = 3, Height = 3, Fill = Ink3 }, x - 1.5, baseY + 5);
+        }
+
+        // Months under the line, never crowding each other or the loupe's caption.
+        double lastX = -999;
+        for (var m = new DateTime(start.Year, start.Month, 1).AddMonths(1); m <= today; m = m.AddMonths(1))
+        {
+            double x = X(m);
+            if (x - lastX < 48 || x > w - 40) continue;
+            Add(Hair(x, baseY, x, baseY + 4, HairBrush));
+            Add(new TextBlock { Text = m.ToString("MMM"), FontSize = 12, Foreground = Ink3 }, x + 4, baseY + 8);
+            lastX = x;
+        }
+        Add(new TextBlock { Text = Loc.T($"Records from {_historyStart:d MMMM yyyy}", $"Kayıt başlangıcı: {_historyStart:d MMMM yyyy}"), FontSize = 12, Foreground = Ink3 }, 0, baseY - 24);
+
+        if (!loupe) return;
+
+        // Focus lines from the 30 days on the line to the loupe.
+        double a = 50 * Math.PI / 180;
+        Add(Hair(X(focusFrom), baseY, cx - rad * Math.Cos(a), cy + rad * Math.Sin(a), Ink3));
+        Add(Hair(w, baseY, cx + rad * Math.Cos(a), cy + rad * Math.Sin(a), Ink3));
+
+        // The loupe: glass, the 30 days magnified inside, a graduated ring.
+        var glassTint = ((SolidColorBrush)Accent).Color;
+        Add(new Ellipse { Width = D, Height = D, Fill = R("LayerFillColorDefaultBrush", Colors.Transparent) }, cx - rad, cy - rad);
+        Add(new Ellipse { Width = D, Height = D, Fill = new SolidColorBrush(Color.FromArgb(0x12, glassTint.R, glassTint.G, glassTint.B)) }, cx - rad, cy - rad);
+        var inside = new Canvas { Width = D, Height = D, Clip = new EllipseGeometry(new Point(rad, rad), rad - 3, rad - 3) };
+        Canvas.SetLeft(inside, cx - rad); Canvas.SetTop(inside, cy - rad);
+        double ly = rad + rad * 0.30, pad = 24, slot = (D - 2 * pad) / 30;
+        inside.Children.Add(Hair(0, ly, D, ly, HairBrush));
+        inside.Children.Add(Hair(rad, 0, rad, D, new SolidColorBrush(Color.FromArgb(0x10, glassTint.R, glassTint.G, glassTint.B))));
+        for (int i = 0; i < 30; i++)
+        {
+            var day = focusFrom.AddDays(i);
+            double x = pad + slot * (i + 0.5);
+            inside.Children.Add(Hair(x, ly, x, ly + (day.DayOfWeek == DayOfWeek.Monday ? 5 : 2), HairBrush));
+            if (!byDay.TryGetValue(day, out var list)) continue;
+            int k = 0;
+            foreach (var e in list.Where(e => e.IsStop))
             {
-                var m = new TextBlock { Text = month, FontSize = 10.5, Foreground = Ink3 };
-                Canvas.SetLeft(m, x); Canvas.SetTop(m, 0);
-                Heatmap.Children.Add(m);
-                lastMonth = month;
+                double bw = Math.Max(3, slot - 2), bh = 16;
+                var mark = new Rectangle { Width = bw, Height = bh, RadiusX = 1, RadiusY = 1, Fill = MarkTint(e), ToolTip = $"{e.Time:d MMM HH:mm} · {Loc.KindName(e.Kind)}" };
+                Canvas.SetLeft(mark, x - bw / 2); Canvas.SetTop(mark, ly - 2 - bh - k * (bh + 2));
+                inside.Children.Add(mark);
+                k++;
             }
-            for (int d = 0; d < 7; d++)
+            if (list.Any(e => !e.IsStop))
             {
-                var day = monday.AddDays(d);
-                if (day > today) break;
-                bool before = day < _historyStart.Date;
-                int n = stops.TryGetValue(day, out var list) ? list.Count : 0;
-                Brush fill = before ? Brushes.Transparent
-                    : n == 0 ? CellEmpty
-                    : new SolidColorBrush(Color.FromArgb((byte)(n == 1 ? 0x80 : n == 2 ? 0xC0 : 0xFF), color.R, color.G, color.B));
-                var r = new Rectangle { Width = cell, Height = cell, RadiusX = 2, RadiusY = 2, Fill = fill, Opacity = n == 0 ? 0.35 : 1 };
-                if (linked.Contains(day)) { r.Stroke = Accent; r.StrokeThickness = 1.5; }
-                string tip = $"{day:ddd d MMM yyyy}";
-                if (n > 0) tip += "\n" + string.Join("\n", list!.Select(e => e.BugCheckCode is { } c ? $"{Loc.KindName(e.Kind)} · {BugCheckCatalog.NameOf(c)}" : Loc.KindName(e.Kind)));
-                if (warns.TryGetValue(day, out int wn)) tip += "\n" + Loc.T($"{wn} warning(s)", $"{wn} uyarı");
-                if (linked.Contains(day)) tip += "\n" + Loc.T("Installed that day; crashes rose after it.", "O gün kuruldu; sonrasında çökmeler arttı.");
-                if (before) tip = Loc.T("Before the record starts", "Kayıt başlamadan önce");
-                r.ToolTip = tip;
-                double y = top + d * (cell + gap);
-                Canvas.SetLeft(r, x); Canvas.SetTop(r, y);
-                Heatmap.Children.Add(r);
-                if (n == 0 && !before && wn > 0)
-                {
-                    var dot = new Ellipse { Width = 3, Height = 3, Fill = Ink3, IsHitTestVisible = false };
-                    Canvas.SetLeft(dot, x + cell / 2 - 1.5); Canvas.SetTop(dot, y + cell / 2 - 1.5);
-                    Heatmap.Children.Add(dot);
-                }
+                var warn = new Ellipse { Width = 4, Height = 4, Stroke = Ink3, StrokeThickness = 1 };
+                Canvas.SetLeft(warn, x - 2); Canvas.SetTop(warn, ly + 8);
+                inside.Children.Add(warn);
             }
         }
-        AutomationProperties.SetName(Heatmap, Loc.T($"Calendar of {weeks} weeks; {stops.Count} days with stops.", $"{weeks} haftalık takvim; {stops.Count} günde kapanma var."));
+        Scope.Children.Add(inside);
+        for (int i = 0; i < 48; i++)
+        {
+            double t = i * 7.5 * Math.PI / 180, r2 = rad - (i % 6 == 0 ? 9 : 5);
+            Add(Hair(cx + Math.Cos(t) * (rad - 2), cy + Math.Sin(t) * (rad - 2), cx + Math.Cos(t) * r2, cy + Math.Sin(t) * r2, i % 6 == 0 ? Ink3 : HairBrush));
+        }
+        Add(new Ellipse { Width = D, Height = D, Stroke = Accent, StrokeThickness = 3 }, cx - rad, cy - rad);
+        var caption = new TextBlock { Text = Loc.T("last 30 days", "son 30 gün"), FontSize = 12, Foreground = Ink3 };
+        caption.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Add(caption, cx - caption.DesiredSize.Width / 2, cy + rad * 0.62);
 
-        HeatLegend.Children.Add(new TextBlock { Text = Loc.T("less", "az"), FontSize = 10.5, Foreground = Ink3, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
-        foreach (byte a in new byte[] { 0, 0x80, 0xC0, 0xFF })
-            HeatLegend.Children.Add(new Rectangle { Width = 10, Height = 10, RadiusX = 2, RadiusY = 2, Margin = new Thickness(0, 0, 3, 0),
-                Fill = a == 0 ? CellEmpty : new SolidColorBrush(Color.FromArgb(a, color.R, color.G, color.B)), Opacity = a == 0 ? 0.35 : 1 });
-        HeatLegend.Children.Add(new TextBlock { Text = Loc.T("more", "çok"), FontSize = 10.5, Foreground = Ink3, Margin = new Thickness(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        int stops30 = _shown.Count(e => e.IsStop && e.Time.Date >= focusFrom);
+        AutomationProperties.SetName(Scope, Loc.T($"Records from {_historyStart:d MMMM yyyy}; {stops30} stops in the last 30 days.",
+                                                  $"Kayıt başlangıcı {_historyStart:d MMMM yyyy}; son 30 günde {stops30} kapanma."));
     }
 
     private void ShowReasons()
     {
         bool all = _technical || _allReasons || _notes.Count <= 3;
-        Reasons.ItemsSource = all ? _notes : _notes.Take(3).ToList();
-        MoreReasons.Visibility = _technical || _notes.Count <= 3 ? Visibility.Collapsed : Visibility.Visible;
-        MoreReasons.Content = _allReasons ? Loc.T("Show fewer", "Daha az göster") : Loc.T($"All reasons ({_notes.Count})", $"Tüm gerekçeler ({_notes.Count})");
+        var notes = _notes.Skip(1).ToList();
+        all = all || notes.Count <= 3;
+        Reasons.ItemsSource = all ? notes : notes.Take(3).ToList();
+        MoreReasons.Visibility = _technical || notes.Count <= 3 ? Visibility.Collapsed : Visibility.Visible;
+        MoreReasons.Content = _allReasons ? Loc.T("Show fewer", "Daha az göster") : Loc.T($"All reasons ({notes.Count})", $"Tüm gerekçeler ({notes.Count})");
     }
 
     private void OnMoreReasons(object sender, RoutedEventArgs e) { _allReasons = !_allReasons; ShowReasons(); }
@@ -1165,13 +1161,13 @@ public partial class MainWindow : Window
         }
         double content = w - (collapse ? 64 : 232) - 64;
 
-        bool stackPair = content < 760;
-        PairGap.Width = new GridLength(stackPair ? 0 : 16);
-        PairRight.Width = stackPair ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        Grid.SetRow(ReadoutBox, stackPair ? 1 : 0);
-        Grid.SetColumn(ReadoutBox, stackPair ? 0 : 2);
-        ReadoutBox.Margin = new Thickness(0, stackPair ? 16 : 0, 0, 0);
-        GaugeHost.Visibility = content < 560 ? Visibility.Collapsed : Visibility.Visible;
+        // The finding and the evidence split sit side by side, or one under the other when the column is narrow.
+        bool stack = content < 760;
+        FindingGap.Width = new GridLength(stack ? 0 : 48);
+        FindingRight.Width = stack ? new GridLength(0) : new GridLength(7, GridUnitType.Star);
+        Grid.SetRow(WhyBox, stack ? 1 : 0);
+        Grid.SetColumn(WhyBox, stack ? 0 : 2);
+        WhyBox.Margin = new Thickness(0, stack ? 32 : 0, 0, 0);
 
         bool narrow = content < 820;
         if (narrow != _narrowEvents)
