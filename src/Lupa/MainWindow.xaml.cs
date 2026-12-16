@@ -274,7 +274,7 @@ public partial class MainWindow : Window
         CausesList.Children.Clear();
         if (split.Count == 0)
         {
-            CausesList.Children.Add(new TextBlock { Text = Loc.T("Nothing on record to weigh.", "Değerlendirilecek bir kayıt yok."), Foreground = Ink2, FontSize = 13.5 });
+            CausesList.Children.Add(new TextBlock { Text = Loc.T("Nothing on record to weigh.", "Değerlendirilecek bir kayıt yok."), Foreground = Ink2, FontSize = 14 });
             return;
         }
         for (int i = 0; i < Math.Min(5, split.Count); i++)
@@ -284,13 +284,13 @@ public partial class MainWindow : Window
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
             g.ColumnDefinitions.Add(new ColumnDefinition());
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
-            var name = new TextBlock { Text = Causes.Name(s.Kind), FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center, Foreground = i == 0 ? Ink : Ink2 };
+            var name = new TextBlock { Text = Causes.Name(s.Kind), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Foreground = i == 0 ? Ink : Ink2 };
             var track = new Grid { Height = 6, VerticalAlignment = VerticalAlignment.Center };
             track.Children.Add(new Rectangle { Fill = Track, RadiusX = 1, RadiusY = 1, Opacity = 0.5 });
             var fill = new Rectangle { Fill = i == 0 ? Accent : Ink3, RadiusX = 1, RadiusY = 1, HorizontalAlignment = HorizontalAlignment.Left };
             track.Children.Add(fill);
             track.SizeChanged += (_, e) => fill.Width = Math.Max(3, e.NewSize.Width * s.Share);
-            var pct = Figure($"{s.Share * 100:0}%", 13.5);
+            var pct = Figure($"{s.Share * 100:0}%", 14);
             pct.HorizontalAlignment = HorizontalAlignment.Right; pct.VerticalAlignment = VerticalAlignment.Center; pct.Foreground = i == 0 ? Ink : Ink2;
             Grid.SetColumn(track, 1); Grid.SetColumn(pct, 2);
             g.Children.Add(name); g.Children.Add(track); g.Children.Add(pct);
