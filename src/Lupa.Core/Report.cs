@@ -16,7 +16,8 @@ public static class Report
         DateTime HistoryStart,
         DateTime Now,
         string AppVersion,
-        string WindowsVersion);
+        string WindowsVersion,
+        IReadOnlyList<CrashEvent>? Apps = null);
 
     public static string Build(Input x, string userProfile, string userName, string machineName)
     {
@@ -46,6 +47,14 @@ public static class Report
             if (e.Whea is { } w) line.Append($"  [{WheaText(w)}]");
             if (e.Detail is { } d && e.Whea is null) line.Append($"  [{d}]");
             sb.AppendLine(line.ToString());
+        }
+        if (x.Apps is { Count: > 0 } apps)
+        {
+            // One line per app or service: how often, and when last. They did not stop the PC.
+            sb.AppendLine();
+            sb.AppendLine(Loc.T("Apps and services (they did not stop the PC)", "Uygulamalar ve hizmetler (bilgisayarı durdurmadılar)"));
+            foreach (var g in apps.GroupBy(e => (e.Kind, e.Subject)).OrderByDescending(g => g.Max(e => e.Time)))
+                sb.AppendLine($"  {g.Max(e => e.Time):yyyy-MM-dd HH:mm}  {Loc.KindName(g.Key.Kind)} ×{g.Count()}  [{g.OrderByDescending(e => e.Time).First().Detail}]");
         }
         return Scrub(sb.ToString(), userProfile, userName, machineName);
     }

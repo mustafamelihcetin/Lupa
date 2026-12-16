@@ -77,6 +77,8 @@ public partial class App : Application
             shot.ShowDemo();
             int pageAt = Array.FindIndex(e.Args, a => a.Equals("--page", StringComparison.OrdinalIgnoreCase));
             if (pageAt >= 0 && pageAt + 1 < e.Args.Length && int.TryParse(e.Args[pageAt + 1], out int page)) shot.ShowPage(page);
+            int filterAt = Array.FindIndex(e.Args, a => a.Equals("--filter", StringComparison.OrdinalIgnoreCase));
+            if (filterAt >= 0 && filterAt + 1 < e.Args.Length && int.TryParse(e.Args[filterAt + 1], out int filter)) shot.ShowFilter(filter);
             return;
         }
 

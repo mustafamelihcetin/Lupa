@@ -24,7 +24,7 @@ public partial class MainWindow : Window
     public event Action? HiddenToTray;
 
     private sealed record NavEntry(string Glyph, string Label, string Status, Visibility LabelVisibility);
-    private sealed record Row(CrashEvent Event, string Title, string Sub, string When, Brush Tint)
+    private sealed record Row(CrashEvent Event, string Title, string Sub, string When, Brush Tint, IReadOnlyList<CrashEvent>? Group = null)
     {
         public string Spoken => Sub.Length > 0 ? $"{Title}, {Sub}, {When}" : $"{Title}, {When}";
         public Visibility SubVisibility => Sub.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -36,10 +36,14 @@ public partial class MainWindow : Window
     }
 
     private Snapshot? _real, _current;
-    private bool _demo, _showWarnings, _technical, _allReasons, _narrowEvents, _railCollapsed;
+    private bool _demo, _technical, _allReasons, _narrowEvents, _railCollapsed;
     private Verdict? _verdict;
     private IReadOnlyList<string> _notes = [];
     private IReadOnlyList<CrashEvent> _shown = [];
+    /// <summary>App crashes, app hangs and service crashes: their own list, never part of the verdict.</summary>
+    private IReadOnlyList<CrashEvent> _apps = [];
+    /// <summary>Which list the Events page shows: 0 crashes, 1 warnings, 2 apps.</summary>
+    private int _filter;
     private IReadOnlyList<ChangeSuspect> _linked = [];
     private DateTime _historyStart;
     private Brush? _tint;
@@ -104,8 +108,8 @@ public partial class MainWindow : Window
         DAdviceLabel.Text = Loc.T("What to try", "Ne denenmeli");
         DTechLabel.Text = Loc.T("Technical details", "Teknik ayrıntılar");
         DDump.Content = Loc.T("Show crash dump", "Döküm dosyasını göster");
-        DDevices.Content = Loc.T("Open Device Manager", "Aygıt Yöneticisi'ni aç");
-        DDevices.ToolTip = Loc.T("Find the device there › Properties › Driver › Roll Back Driver or Update Driver.", "Cihazı orada bul › Özellikler › Sürücü › Sürücüyü Geri Al ya da Sürücüyü Güncelleştir.");
+        DCopy.Content = Loc.T("Copy details", "Ayrıntıları kopyala");
+        DCopy.ToolTip = Loc.T("For an email, a forum post or a support ticket.", "E-posta, forum ya da destek talebi için.");
         DetailBox.Visibility = Visibility.Hidden;
 
         HardwareTitle.Text = Loc.T("Hardware", "Donanım");
@@ -197,6 +201,7 @@ public partial class MainWindow : Window
         var sorted = snap.Events.OrderByDescending(e => e.Time).ToList();
         var now = DateTime.Now;
         _shown = sorted;
+        _apps = snap.Apps.OrderByDescending(e => e.Time).ToList();
         _historyStart = snap.HistoryStart;
         _linked = ChangeCorrelation.Find(sorted, snap.Changes, snap.HistoryStart, now);
         var notes = Diagnosis.Explain(sorted, now, snap.MemoryTests).Concat(Diagnosis.ChangeNotes(_linked)).ToList();
@@ -479,14 +484,34 @@ public partial class MainWindow : Window
     {
         var stops = _shown.Where(e => e.IsStop).ToList();
         var warnings = _shown.Where(e => !e.IsStop).ToList();
+        // One row per app or service, newest first: "fabrikamphoto.exe crashed 5 times" reads better than five rows.
+        var apps = _apps.GroupBy(e => (e.Kind, Subject: e.Subject ?? ""))
+                        .Select(g => g.OrderByDescending(e => e.Time).ToList())
+                        .OrderByDescending(g => g[0].Time).ToList();
         FilterStops.Content = Loc.T($"Crashes  {stops.Count}", $"Çökmeler  {stops.Count}");
         FilterWarnings.Content = Loc.T($"Warnings  {warnings.Count}", $"Uyarılar  {warnings.Count}");
         FilterWarnings.ToolTip = Loc.T("Signs that did not stop the PC: corrected hardware errors, graphics resets, disk errors.",
                                        "Bilgisayarı durdurmayan işaretler: düzeltilen donanım hataları, ekran kartı sıfırlamaları, disk hataları.");
-        var rows = (_showWarnings ? warnings : stops).Select(e => ToRow(e, _technical)).ToList();
+        FilterApps.Content = Loc.T($"Apps  {apps.Count}", $"Uygulamalar  {apps.Count}");
+        FilterApps.ToolTip = Loc.T("Apps that crashed or stopped responding, and background services that stopped. They don't stop the PC.",
+                                   "Çöken ya da yanıt vermeyen uygulamalar ve duran arka plan hizmetleri. Bilgisayarı durdurmazlar.");
+        var rows = _filter switch
+        {
+            1 => warnings.Select(e => ToRow(e, _technical)).ToList(),
+            2 => apps.Select(AppRow).ToList(),
+            _ => stops.Select(e => ToRow(e, _technical)).ToList(),
+        };
+        EventsLede.Text = _filter switch
+        {
+            1 => Loc.T("Signs that did not stop the PC, newest first. Repeated ones are often early warnings.", "Bilgisayarı durdurmayan işaretler, en yenisi üstte. Tekrarlayanlar çoğu zaman erken uyarıdır."),
+            2 => Loc.T("Apps that crashed or stopped responding, one row per app. They did not stop the PC.", "Çöken ya da yanıt vermeyen uygulamalar, her uygulama tek satırda. Bilgisayarı durdurmadılar."),
+            _ => Loc.T("Every stop Windows recorded, newest first. Pick one to see what it means.", "Windows'un kaydettiği her kapanma, en yenisi üstte. Ne anlama geldiğini görmek için birini seç."),
+        };
         Events.ItemsSource = rows;
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyText.Text = _shown.Count == 0
+        EmptyText.Text = _filter == 2
+            ? Loc.T("No app crashed or stopped responding, and no service stopped.", "Çöken ya da yanıt vermeyen uygulama, duran hizmet yok.")
+            : _shown.Count == 0
             ? Loc.T("Windows has no blue screens, sudden resets or hardware errors on record.", "Windows'ta kayıtlı mavi ekran, ani kapanma ya da donanım hatası yok.")
             : Loc.T("Nothing here.", "Burada bir şey yok.");
         DemoButton.Visibility = _shown.Count == 0 && !_demo ? Visibility.Visible : Visibility.Collapsed;
@@ -496,10 +521,31 @@ public partial class MainWindow : Window
 
     private void OnFilter(object sender, RoutedEventArgs e)
     {
-        if (FilterWarnings is null || Events is null) return;
-        _showWarnings = FilterWarnings.IsChecked == true;
+        if (FilterWarnings is null || FilterApps is null || Events is null) return;
+        _filter = FilterApps.IsChecked == true ? 2 : FilterWarnings.IsChecked == true ? 1 : 0;
         if (_current is not null) ShowLists();
     }
+
+    /// <summary>One app or service: how many times, and (for a crash) the file it crashed in when that is not the app itself.</summary>
+    private Row AppRow(List<CrashEvent> group)
+    {
+        var last = group[0];
+        int n = group.Count;
+        string times = last.Kind switch
+        {
+            CrashKind.AppCrash => Loc.T(n == 1 ? "Crashed once" : $"Crashed {n} times", n == 1 ? "Bir kez çöktü" : $"{n} kez çöktü"),
+            CrashKind.AppHang => Loc.T(n == 1 ? "Stopped responding once" : $"Stopped responding {n} times", n == 1 ? "Bir kez yanıt vermedi" : $"{n} kez yanıt vermedi"),
+            _ => Loc.T(n == 1 ? "Stopped once" : $"Stopped {n} times", n == 1 ? "Bir kez durdu" : $"{n} kez durdu"),
+        };
+        var modules = group.Select(ModuleOf).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        string sub = modules.Count == 1 ? $"{times} · {modules[0]}" : times;
+        string when = last.Time.Year == DateTime.Now.Year ? last.Time.ToString("dd MMM  HH:mm") : last.Time.ToString("dd MMM yyyy");
+        return new Row(last, last.Subject ?? Loc.KindName(last.Kind), sub, when, last.Kind == CrashKind.AppCrash ? Amber : Muted, group);
+    }
+
+    /// <summary>The file an app crashed in, from "app.exe · module.dll · 0xc0000005"; null when it crashed in itself.</summary>
+    private static string? ModuleOf(CrashEvent e) =>
+        e.Kind == CrashKind.AppCrash && e.Detail?.Split(" · ") is { Length: 3 } p ? p[1] : null;
 
     /// <summary>Plain: what happened, in everyday words. Technical: the stop code, its hex value and the driver at fault.</summary>
     private Row ToRow(CrashEvent e, bool technical)
@@ -544,6 +590,7 @@ public partial class MainWindow : Window
     {
         if (Events.SelectedItem is not Row row) return;
         var e = row.Event;
+        if (row.Group is { } group) { ShowAppDetail(row, group); return; }
         DTitle.Text = e.BugCheckCode is { } bc ? $"{row.Title} · {BugCheckCatalog.NameOf(bc)}" : row.Title;
         DWhen.Text = e.Time.ToString("dddd, d MMMM yyyy · HH:mm");
 
@@ -573,7 +620,7 @@ public partial class MainWindow : Window
         DTechLabel.Visibility = DTechBox.Visibility = showTech ? Visibility.Visible : Visibility.Collapsed;
         DDump.Tag = e.DumpPath;
         DDump.Visibility = e.DumpPath is not null && File.Exists(e.DumpPath) ? Visibility.Visible : Visibility.Collapsed;
-        DDevices.Visibility = e.Dump?.Prime is not null || e.Kind == CrashKind.GpuReset || e.Whea?.Device is not null ? Visibility.Visible : Visibility.Collapsed;
+        SetAction(e);
 
         DetailBox.Visibility = Visibility.Visible;
         DetailScroll.ScrollToTop();
@@ -628,10 +675,95 @@ public partial class MainWindow : Window
         if (DDump.Tag is string path && File.Exists(path)) Process.Start("explorer.exe", $"/select,\"{path}\"");
     }
 
-    private void OnDeviceManager(object sender, RoutedEventArgs args)
+    /// <summary>The one Windows page that helps with this event, opened by the detail's action button; none when nothing fits.</summary>
+    private void SetAction(CrashEvent e)
     {
-        try { Process.Start(new ProcessStartInfo("devmgmt.msc") { UseShellExecute = true }); }
-        catch (Win32Exception e) { Log.Write("Device Manager did not open: " + e.Message); }
+        (string Target, string Label, string Tip)? a =
+            e.Dump?.Prime is not null || e.Kind == CrashKind.GpuReset || e.Whea?.Device is not null
+                ? ("devmgmt.msc", Loc.T("Open Device Manager", "Aygıt Yöneticisi'ni aç"),
+                   Loc.T("Find the device there › Properties › Driver › Roll Back Driver or Update Driver.", "Cihazı orada bul › Özellikler › Sürücü › Sürücüyü Geri Al ya da Sürücüyü Güncelleştir."))
+            : e.Whea?.Part == HardwarePart.Memory || (e.Kind == CrashKind.BlueScreen && e.Dump?.KernelOnly == true)
+                ? ("mdsched.exe", Loc.T("Test the memory", "Belleği test et"),
+                   Loc.T("Windows Memory Diagnostic: it restarts the PC and tests the RAM before Windows starts. Save your work first.", "Windows Bellek Tanılama: bilgisayarı yeniden başlatır ve RAM'i Windows açılmadan test eder. Önce işini kaydet."))
+            : e.Kind == CrashKind.DiskError
+                ? ("diskmgmt.msc", Loc.T("Open Disk Management", "Disk Yönetimi'ni aç"),
+                   Loc.T("See which drive this is and whether Windows still sees it.", "Bunun hangi disk olduğunu ve Windows'un onu hâlâ görüp görmediğini gör."))
+            : e.Kind is CrashKind.SuddenReset or CrashKind.PowerButton
+                ? ("ms-settings:powersleep", Loc.T("Open power settings", "Güç ayarlarını aç"),
+                   Loc.T("Sleep and power settings; a PC that never sleeps rules out a sleep or wake problem.", "Uyku ve güç ayarları; hiç uyumayan bir bilgisayarda uyku ya da uyanma sorunu olasılığı ortadan kalkar."))
+            : e.Kind is CrashKind.AppCrash or CrashKind.AppHang
+                ? ("ms-settings:appsfeatures", Loc.T("Open installed apps", "Yüklü uygulamaları aç"),
+                   Loc.T("Find the app there › Advanced options › Repair or Reset, or uninstall it.", "Uygulamayı orada bul › Gelişmiş seçenekler › Onar ya da Sıfırla; ya da kaldır."))
+            : e.Kind == CrashKind.ServiceCrash
+                ? ("services.msc", Loc.T("Open Services", "Hizmetler'i aç"),
+                   Loc.T("Find the service there to see which program it belongs to.", "Hizmeti orada bulup hangi programa ait olduğunu gör."))
+            : null;
+        DAction.Visibility = a is null ? Visibility.Collapsed : Visibility.Visible;
+        if (a is { } x) { DAction.Tag = x.Target; DAction.Content = x.Label; DAction.ToolTip = x.Tip; }
+    }
+
+    private void OnAction(object sender, RoutedEventArgs args)
+    {
+        if (DAction.Tag is not string target) return;
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Win32Exception e) { Log.Write($"{target} did not open: " + e.Message); }
+    }
+
+    /// <summary>What the detail shows, as plain text for an email or a support ticket. No user or PC name is in it.</summary>
+    private void OnCopy(object sender, RoutedEventArgs args)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(DTitle.Text).AppendLine(DWhen.Text);
+        foreach (var (label, body) in new[] { (DCauseLabel, DCause), (DMeaningLabel, DMeaning), (DAdviceLabel, DAdvice) })
+            if (body.Visibility == Visibility.Visible && body.Text.Length > 0) sb.AppendLine().AppendLine(label.Text).AppendLine(body.Text);
+        if (DTechBox.Visibility == Visibility.Visible && DTech.Text.Length > 0) sb.AppendLine().AppendLine(DTechLabel.Text).AppendLine(DTech.Text);
+        sb.AppendLine().Append($"— Lupa {AutoUpdate.Current.ToString(3)}");
+        string text = Report.Scrub(sb.ToString(), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName, Environment.MachineName);
+        try
+        {
+            Clipboard.SetText(text);
+            DCopy.Content = Loc.T("Copied", "Kopyalandı");
+            var reset = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            reset.Tick += (_, _) => { reset.Stop(); DCopy.Content = Loc.T("Copy details", "Ayrıntıları kopyala"); };
+            reset.Start();
+        }
+        catch (System.Runtime.InteropServices.COMException e) { Log.Write("Clipboard busy: " + e.Message); }
+    }
+
+    /// <summary>One app or service: what happened, how often, which files it crashed in, and what to do.</summary>
+    private void ShowAppDetail(Row row, IReadOnlyList<CrashEvent> group)
+    {
+        var last = group[0];
+        DTitle.Text = $"{Loc.KindName(last.Kind)} · {row.Title}";
+        var first = group[^1];
+        DWhen.Text = group.Count == 1
+            ? last.Time.ToString("dddd, d MMMM yyyy · HH:mm")
+            : Loc.T($"{group.Count} times · first {first.Time:d MMMM} · last {last.Time:d MMMM, HH:mm}", $"{group.Count} kez · ilk {first.Time:d MMMM} · son {last.Time:d MMMM, HH:mm}");
+        DCause.Text = "";
+        var modules = group.Select(ModuleOf).OfType<string>().GroupBy(m => m, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).ToList();
+        if (modules.Count > 0)
+        {
+            var top = modules[0];
+            DCause.Text = top.Count() == group.Count
+                ? Loc.T($"Every time inside {top.Key}. A file the app loads, not the app itself, is the usual suspect: a plug-in, an add-on or a component that came with it.",
+                        $"Her seferinde {top.Key} içinde. Genelde suçlu uygulamanın kendisi değil, yüklediği bir dosyadır: bir eklenti ya da onunla gelen bir bileşen.")
+                : Loc.T($"Most often inside {top.Key} ({top.Count()} of {group.Count}).", $"Çoğunlukla {top.Key} içinde ({group.Count} kezin {top.Count()} tanesinde).");
+        }
+        DMeaning.Text = Loc.KindMeaning(last.Kind);
+        DAdvice.Text = Loc.KindAdvice(last.Kind);
+        DCauseLabel.Visibility = DCause.Visibility = DCause.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DMeaningLabel.Visibility = DMeaning.Visibility = Visibility.Visible;
+        DAdviceLabel.Visibility = DAdvice.Visibility = Visibility.Visible;
+
+        DTech.Text = string.Join("\n", group.Take(12).Select(e => $"{e.Time:yyyy-MM-dd HH:mm}  {e.Detail}"))
+                     + (group.Count > 12 ? "\n" + Loc.T($"… {group.Count - 12} more", $"… {group.Count - 12} tane daha") : "");
+        DTechLabel.Visibility = DTechBox.Visibility = Visibility.Visible;
+        DDump.Visibility = Visibility.Collapsed;
+        SetAction(last);
+
+        DetailBox.Visibility = Visibility.Visible;
+        DetailScroll.ScrollToTop();
+        if (_narrowEvents) { ListBoxFrame.Visibility = Visibility.Collapsed; Back.Visibility = Visibility.Visible; }
     }
 
     // ---- hardware and changes ----
@@ -726,7 +858,7 @@ public partial class MainWindow : Window
         };
         if (dialog.ShowDialog(this) != true) return;
         string version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "";
-        var text = Report.Build(new Report.Input(_shown, _notes, _verdict, _historyStart, DateTime.Now, version, Environment.OSVersion.Version.ToString()),
+        var text = Report.Build(new Report.Input(_shown, _notes, _verdict, _historyStart, DateTime.Now, version, Environment.OSVersion.Version.ToString(), _apps),
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName, Environment.MachineName);
         try
         {
@@ -1084,6 +1216,9 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Opens a page by number (0 Summary, 1 Events, 2 Hardware, 3 Changes); used for screenshots.</summary>
+    /// <summary>Picks the Events list (0 crashes, 1 warnings, 2 apps); used for screenshots.</summary>
+    public void ShowFilter(int i) => (i switch { 1 => FilterWarnings, 2 => FilterApps, _ => FilterStops }).IsChecked = true;
+
     public void ShowPage(int i) { if (i == 4) NavSettings.SelectedIndex = 0; else Nav.SelectedIndex = i; }
 
     private async void OnUnlock(object sender, RoutedEventArgs args)

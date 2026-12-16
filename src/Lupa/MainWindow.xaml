@@ -479,6 +479,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton x:Name="FilterStops" GroupName="Filter" IsChecked="True" Style="{StaticResource Segment}" Checked="OnFilter" />
                                 <RadioButton x:Name="FilterWarnings" GroupName="Filter" Style="{StaticResource Segment}" Checked="OnFilter" />
+                                <RadioButton x:Name="FilterApps" GroupName="Filter" Style="{StaticResource Segment}" Checked="OnFilter" />
                             </StackPanel>
                         </Border>
                         <StackPanel>
@@ -517,8 +518,9 @@
                                         <TextBlock x:Name="DAdviceLabel" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
                                         <TextBlock x:Name="DAdvice" TextWrapping="Wrap" FontSize="14" LineHeight="21" Margin="0,0,0,20" />
                                         <WrapPanel Margin="0,0,0,18">
-                                            <Button x:Name="DDevices" Style="{StaticResource Secondary}" Click="OnDeviceManager" Margin="0,0,8,8" />
-                                            <Button x:Name="DDump" Style="{StaticResource Secondary}" Click="OnOpenDump" Margin="0,0,0,8" />
+                                            <Button x:Name="DAction" Style="{StaticResource Secondary}" Click="OnAction" Margin="0,0,8,8" />
+                                            <Button x:Name="DCopy" Style="{StaticResource Secondary}" Click="OnCopy" Margin="0,0,8,8" />
+                                            <Button x:Name="DDump" Style="{StaticResource Secondary}" Click="OnOpenDump" Margin="0,0,8,8" />
                                         </WrapPanel>
                                         <TextBlock x:Name="DTechLabel" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
                                         <Border x:Name="DTechBox" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
@@ -581,7 +583,7 @@
                                         <ColumnDefinition Width="110" />
                                         <ColumnDefinition Width="110" />
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="220" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="ColWhen" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                                     <TextBlock x:Name="ColKind" Grid.Column="1" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
@@ -598,7 +600,7 @@
                                                     <ColumnDefinition Width="110" />
                                                     <ColumnDefinition Width="110" />
                                                     <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="150" />
+                                                    <ColumnDefinition Width="220" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding When}" Style="{StaticResource Figure}" FontSize="13" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Kind}" FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
