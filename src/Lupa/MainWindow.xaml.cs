@@ -1227,11 +1227,13 @@ public partial class MainWindow : Window
     {
         var dpi = VisualTreeHelper.GetDpi(this);
         var content = (FrameworkElement)Content;
-        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(content.ActualWidth * dpi.DpiScaleX), (int)(content.ActualHeight * dpi.DpiScaleY),
+        // The content is drawn with its layout scale (big windows zoom up to 1.3x), so the picture is that much bigger.
+        double w = content.ActualWidth * Zoom.ScaleX, h = content.ActualHeight * Zoom.ScaleY;
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(w * dpi.DpiScaleX), (int)(h * dpi.DpiScaleY),
             dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         var bg = new DrawingVisual();
         using (var dc = bg.RenderOpen())
-            dc.DrawRectangle(R("SolidBackgroundFillColorBaseBrush", Colors.Black), null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+            dc.DrawRectangle(R("SolidBackgroundFillColorBaseBrush", Colors.Black), null, new Rect(0, 0, w, h));
         bmp.Render(bg);
         bmp.Render(content);
         var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
