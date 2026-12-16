@@ -67,10 +67,14 @@ public partial class App : Application
             {
                 await Task.Delay(800);
                 // --screen: what the screen shows, with the title bar Windows draws (caption buttons, backdrop).
-                if (e.Args.Contains("--screen", StringComparer.OrdinalIgnoreCase)) { shot.Left = 0; shot.Top = 0; shot.Topmost = true; await Task.Delay(400); shot.SaveScreen(e.Args[shotAt + 1]); }
-                else shot.SaveShot(e.Args[shotAt + 1]);
-                shot.AllowClose = true;
-                Shutdown();
+                // Whatever happens, the window closes: a failed save must not leave it open on the screen.
+                try
+                {
+                    if (e.Args.Contains("--screen", StringComparer.OrdinalIgnoreCase)) { shot.Left = 0; shot.Top = 0; shot.Topmost = true; await Task.Delay(400); shot.SaveScreen(e.Args[shotAt + 1]); }
+                    else shot.SaveShot(e.Args[shotAt + 1]);
+                }
+                catch (Exception x) { Log.Write("Screenshot not saved: " + x.Message); }
+                finally { shot.AllowClose = true; Shutdown(); }
             };
             shot.Show();
             shot.UseWording(e.Args.Contains("--tech", StringComparer.OrdinalIgnoreCase));
