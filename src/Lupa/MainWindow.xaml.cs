@@ -112,8 +112,8 @@ public partial class MainWindow : Window
         HardwareLede.Text = Loc.T("What each part of the PC reported in the last 30 days. Errors the hardware corrected itself are early warnings.",
                                   "Bilgisayarın her parçasının son 30 günde bildirdikleri. Donanımın kendi düzelttiği hatalar erken uyarıdır.");
         ChangesTitle.Text = Loc.T("Changes", "Değişiklikler");
-        ChangesLede.Text = Loc.T("Drivers and Windows updates installed while the record runs. A change is flagged only when crashes became clearly more frequent after it.",
-                                 "Kayıt süresince kurulan sürücüler ve Windows güncellemeleri. Bir değişiklik yalnızca sonrasında çökmeler belirgin biçimde sıklaştıysa işaretlenir.");
+        ChangesLede.Text = Loc.T("Drivers, Windows updates and apps installed while the record runs. A change is flagged only when crashes became clearly more frequent after it.",
+                                 "Kayıt süresince kurulan sürücüler, Windows güncellemeleri ve uygulamalar. Bir değişiklik yalnızca sonrasında çökmeler belirgin biçimde sıklaştıysa işaretlenir.");
 
         LabelSettings();
         ApplyBrand();
@@ -690,7 +690,7 @@ public partial class MainWindow : Window
         ColAround.Text = Loc.T("Crashes (2 weeks before → after)", "Çökme (2 hafta önce → sonra)");
         ChangesList.ItemsSource = changes.OrderByDescending(c => c.Time).Select(c => new ChangeRow(
             c.Time.ToString("dd MMM yyyy"),
-            c.Kind == ChangeKind.Driver ? Loc.T("Driver", "Sürücü") : Loc.T("Update", "Güncelleme"),
+            c.Kind switch { ChangeKind.Driver => Loc.T("Driver", "Sürücü"), ChangeKind.App => Loc.T("App", "Uygulama"), _ => Loc.T("Update", "Güncelleme") },
             c.Name,
             linked.TryGetValue(c, out var s)
                 ? Loc.T($"Crashes {s.RateRatio:0.#}× more frequent after this ({s.Before} → {s.After} in two weeks)", $"Bundan sonra çökmeler {s.RateRatio:0.#} kat sıklaştı (iki haftada {s.Before} → {s.After})")

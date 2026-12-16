@@ -1,8 +1,8 @@
 namespace Lupa.Core;
 
-public enum ChangeKind { Driver, Update }
+public enum ChangeKind { Driver, Update, App }
 
-/// <summary>Something that changed the system: a new kernel driver or an installed Windows update.</summary>
+/// <summary>Something that changed the system: a new kernel driver, an installed Windows update or a newly installed app.</summary>
 public sealed record ChangeEvent(DateTime Time, ChangeKind Kind, string Name);
 
 /// <summary>A change after which crashes became clearly more frequent.</summary>

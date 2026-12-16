@@ -98,7 +98,44 @@ public static class EventSource
         var found = new List<ChangeEvent>();
         foreach (var xml in Query(EventParser.ChangeSources, days))
             try { if (EventParser.ParseChange(xml) is { } c) found.Add(c); } catch (System.Xml.XmlException) { }
+        found.AddRange(InstalledApps(days));
         return EventParser.FirstInstalls(found);
+    }
+
+    /// <summary>
+    /// Apps installed in the last <paramref name="days"/>, from the uninstall list in the registry. Windows keeps only the
+    /// day (InstallDate, yyyyMMdd), and an update of an app moves it. Windows' own components and updates are left out.
+    /// </summary>
+    private static IEnumerable<ChangeEvent> InstalledApps(int days)
+    {
+        var since = DateTime.Today.AddDays(-days);
+        var found = new List<ChangeEvent>();
+        const string Path = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+        foreach (var (hive, view) in new[] { (Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64),
+                                             (Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry32),
+                                             (Microsoft.Win32.RegistryHive.CurrentUser, Microsoft.Win32.RegistryView.Default) })
+            try
+            {
+                using var root = Microsoft.Win32.RegistryKey.OpenBaseKey(hive, view).OpenSubKey(Path);
+                if (root is null) continue;
+                foreach (var name in root.GetSubKeyNames())
+                {
+                    using var k = root.OpenSubKey(name);
+                    if (k?.GetValue("DisplayName") is not string display || display.Trim().Length == 0) continue;
+                    if (k.GetValue("SystemComponent") is int sc && sc == 1) continue;
+                    if (k.GetValue("ParentKeyName") is not null || k.GetValue("ReleaseType") is string) continue;
+                    if (k.GetValue("InstallDate") is not string d || !DateTime.TryParseExact(d.Trim(), "yyyyMMdd",
+                            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)) continue;
+                    if (day < since || day > DateTime.Today) continue;
+                    string version = k.GetValue("DisplayVersion") as string ?? "";
+                    found.Add(new ChangeEvent(day, ChangeKind.App, version.Length > 0 && !display.Contains(version) ? $"{display.Trim()} {version.Trim()}" : display.Trim()));
+                }
+            }
+            catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+            {
+                Log.Write("Installed apps not read: " + e.Message);
+            }
+        return found.DistinctBy(c => c.Name);
     }
 
     /// <summary>

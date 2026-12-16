@@ -110,6 +110,7 @@ public static class DemoData
         {
             new(now.Date.AddDays(-50).AddHours(10), ChangeKind.Update, "2026-10 Cumulative Update (KB0000001)"),
             new(install, ChangeKind.Driver, Driver),
+            new(now.Date.AddDays(-40), ChangeKind.App, "Fabrikam Photo 5.2"),
         };
         return (events.OrderBy(e => e.Time).ToList(), changes, start, [new MemoryTest(now.AddDays(-30), true)]);
     }
