@@ -55,6 +55,17 @@ public static class EventSource
         return AttachDumps(EventParser.Merge(found), days);
     }
 
+    /// <summary>
+    /// Apps that crashed or hung (Application log) and services that stopped (System log). Kept apart from
+    /// <see cref="Read"/>: they explain why an app keeps closing, not why the PC stopped.
+    /// </summary>
+    public static List<CrashEvent> ReadApps(int days = Days)
+    {
+        var found = new List<CrashEvent>();
+        foreach (var xml in Query(EventParser.AppSources, days, "Application").Concat(Query(EventParser.ServiceSources, days)))
+            try { if (EventParser.ParseApp(xml) is { } e) found.Add(e); } catch (System.Xml.XmlException) { }
+        return found.OrderBy(e => e.Time).ToList();
+    }
     public static List<MemoryTest> ReadMemoryTests(int days = Days)
     {
         var found = new List<MemoryTest>();
@@ -166,19 +177,19 @@ public static class EventSource
         return $"*[System[({which}){time}]]";
     }
 
-    private static List<string> Query((string Provider, int[] Ids)[] sources, int days)
+    private static List<string> Query((string Provider, int[] Ids)[] sources, int days, string log = "System")
     {
         string xpath = Filter(sources, days);
 
         var found = new List<string>();
         try
         {
-            using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName, xpath));
+            using var reader = new EventLogReader(new EventLogQuery(log, PathType.LogName, xpath));
             for (var rec = reader.ReadEvent(); rec is not null; rec = reader.ReadEvent())
                 using (rec) found.Add(rec.ToXml());
         }
-        catch (EventLogException e) { Log.Write("System log query failed: " + e.Message); }
-        catch (UnauthorizedAccessException e) { Log.Write("System log not readable: " + e.Message); }
+        catch (EventLogException e) { Log.Write($"{log} log query failed: " + e.Message); }
+        catch (UnauthorizedAccessException e) { Log.Write($"{log} log not readable: " + e.Message); }
         return found;
     }
 

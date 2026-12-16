@@ -113,4 +113,16 @@ public static class DemoData
         };
         return (events.OrderBy(e => e.Time).ToList(), changes, start, [new MemoryTest(now.AddDays(-30), true)]);
     }
+
+    /// <summary>Made-up app and service trouble (Microsoft's fictional Fabrikam and Contoso), for the Apps list.</summary>
+    public static List<CrashEvent> Apps(DateTime now)
+    {
+        var list = new List<CrashEvent>();
+        foreach (var d in new[] { 8.3, 6.1, 4.7, 2.2, 0.9 })
+            list.Add(new(now.AddDays(-d), CrashKind.AppCrash, Detail: "fabrikamphoto.exe · fabrikamfx.dll · 0xc0000005"));
+        foreach (var d in new[] { 15.0, 3.4 })
+            list.Add(new(now.AddDays(-d), CrashKind.AppHang, Detail: "contosonotes.exe"));
+        list.Add(new(now.AddDays(-20.5), CrashKind.ServiceCrash, Detail: "Contoso Update Service"));
+        return list.OrderBy(e => e.Time).ToList();
+    }
 }

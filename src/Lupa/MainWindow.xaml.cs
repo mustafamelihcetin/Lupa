@@ -755,7 +755,7 @@ public partial class MainWindow : Window
     {
         _demo = true;
         var (events, changes, start, tests) = DemoData.Build(DateTime.Now);
-        Render(new Snapshot(events, changes, start, tests));
+        Render(new Snapshot(events, changes, start, tests, DemoData.Apps(DateTime.Now)));
         Nav.SelectedIndex = 0;
     }
 

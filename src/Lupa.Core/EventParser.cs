@@ -38,7 +38,50 @@ public static partial class EventParser
     /// <summary>Windows Memory Diagnostic: 1101/1201 found no errors, 1102/1202 found errors.</summary>
     public static readonly (string Provider, int[] Ids)[] MemoryTestSources = [(MemoryTestProvider, [1101, 1102, 1201, 1202])];
 
+    public const string AppErrorProvider = "Application Error";
+    public const string AppHangProvider = "Application Hang";
+    public const string ServiceManagerCrashProvider = "Service Control Manager";
+
+    /// <summary>Apps that closed on an error (1000) or stopped responding (1002): the Application log.</summary>
+    public static readonly (string Provider, int[] Ids)[] AppSources = [(AppErrorProvider, [1000]), (AppHangProvider, [1002])];
+
+    /// <summary>Services that stopped unexpectedly (7031 restarted, 7034 not): the System log.</summary>
+    public static readonly (string Provider, int[] Ids)[] ServiceSources = [(ServiceManagerCrashProvider, [7031, 7034])];
+
     private static readonly XNamespace Ns = "http://schemas.microsoft.com/win/2004/08/events/event";
+
+    /// <summary>
+    /// An app crash, app hang or service crash. Detail is "app.exe · module.dll · 0xc0000005" for a crash,
+    /// "app.exe" for a hang and the service's name for a service, so <see cref="CrashEvent.Subject"/> is the app.
+    /// </summary>
+    public static CrashEvent? ParseApp(string xml)
+    {
+        var doc = XDocument.Parse(xml);
+        var sys = doc.Root?.Element(Ns + "System");
+        if (sys is null) return null;
+        string provider = sys.Element(Ns + "Provider")?.Attribute("Name")?.Value ?? "";
+        int id = int.TryParse(sys.Element(Ns + "EventID")?.Value, out var i) ? i : 0;
+        var timeText = sys.Element(Ns + "TimeCreated")?.Attribute("SystemTime")?.Value;
+        if (timeText is null || !DateTime.TryParse(timeText, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var utc))
+            return null;
+        var time = DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
+        var data = doc.Root!.Element(Ns + "EventData")?.Elements(Ns + "Data").Select(d => d.Value.Trim()).ToList() ?? [];
+        string? At(int n) => NullIfEmpty(data.ElementAtOrDefault(n));
+
+        if (provider == AppErrorProvider && id == 1000 && At(0) is { } app)
+        {
+            var parts = new List<string> { app };
+            if (At(3) is { } module && !module.Equals(app, StringComparison.OrdinalIgnoreCase)) parts.Add(module);
+            if (At(6) is { } code) parts.Add(code.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? code : "0x" + code);
+            return new CrashEvent(time, CrashKind.AppCrash, Detail: string.Join(" · ", parts));
+        }
+        if (provider == AppHangProvider && id == 1002 && At(0) is { } hung)
+            return new CrashEvent(time, CrashKind.AppHang, Detail: hung);
+        if (provider == ServiceManagerCrashProvider && id is 7031 or 7034 && At(0) is { } service)
+            return new CrashEvent(time, CrashKind.ServiceCrash, Detail: service);
+        return null;
+    }
 
     /// <summary>Returns null for events that are not a crash (other providers, clean records).</summary>
     public static CrashEvent? Parse(string xml)

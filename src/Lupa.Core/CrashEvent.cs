@@ -15,6 +15,12 @@ public enum CrashKind
     GpuReset,
     /// <summary>A disk reported a bad block, a failed read, or file system damage.</summary>
     DiskError,
+    /// <summary>An app closed because of an error (Application Error 1000). Kept apart from the PC's own stops.</summary>
+    AppCrash,
+    /// <summary>An app stopped responding and was closed (Application Hang 1002).</summary>
+    AppHang,
+    /// <summary>A Windows service stopped unexpectedly (Service Control Manager 7031/7034).</summary>
+    ServiceCrash,
 }
 
 /// <summary>The part of the PC a hardware (WHEA) error came from.</summary>
@@ -38,6 +44,12 @@ public sealed record CrashEvent(
     public string Key => $"{Time.ToUniversalTime():O}|{Kind}|{BugCheckCode}";
 
     public string CodeText => BugCheckCode is { } c ? $"0x{c:X8}" : "";
+
+    /// <summary>An app or a service, not the PC itself: shown apart and never part of the verdict.</summary>
+    public bool IsApp => Kind is CrashKind.AppCrash or CrashKind.AppHang or CrashKind.ServiceCrash;
+
+    /// <summary>The app or service an app event is about (the first part of <see cref="Detail"/>).</summary>
+    public string? Subject => IsApp ? Detail?.Split(" · ")[0] : null;
 
     /// <summary>
     /// The PC actually stopped: a blue screen, a reset, a forced power-off, or a fatal hardware error.

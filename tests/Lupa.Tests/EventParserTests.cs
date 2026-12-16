@@ -84,4 +84,40 @@ public class EventParserTests
         Assert.Equal(@"C:\d.dmp", merged[0].DumpPath);
         Assert.Equal(CrashKind.SuddenReset, merged[1].Kind);
     }
-}
+
+    [Fact]
+    public void Reads_an_app_crash_with_its_module_and_code()
+    {
+        var e = EventParser.ParseApp(Xml(EventParser.AppErrorProvider, 1000, "2026-12-10T09:55:00Z",
+            "<Data Name='AppName'>fabrikamphoto.exe</Data><Data Name='AppVersion'>5.2.0.0</Data><Data Name='AppTimeStamp'>6ae30000</Data>" +
+            "<Data Name='ModuleName'>fabrikamfx.dll</Data><Data Name='ModuleVersion'>1.0</Data><Data Name='ModuleTimeStamp'>0</Data>" +
+            "<Data Name='ExceptionCode'>c0000005</Data>"))!;
+        Assert.Equal(CrashKind.AppCrash, e.Kind);
+        Assert.Equal("fabrikamphoto.exe · fabrikamfx.dll · 0xc0000005", e.Detail);
+        Assert.Equal("fabrikamphoto.exe", e.Subject);
+        Assert.True(e.IsApp);
+        Assert.False(e.IsStop);
+    }
+
+    [Fact]
+    public void An_app_crashing_in_its_own_exe_names_it_once()
+    {
+        var e = EventParser.ParseApp(Xml(EventParser.AppErrorProvider, 1000, "2026-12-10T09:55:00Z",
+            "<Data>tool.exe</Data><Data>1</Data><Data>0</Data><Data>tool.exe</Data><Data>1</Data><Data>0</Data><Data>e0434352</Data>"))!;
+        Assert.Equal("tool.exe · 0xe0434352", e.Detail);
+    }
+
+    [Fact]
+    public void Reads_app_hangs_and_service_crashes()
+    {
+        var hang = EventParser.ParseApp(Xml(EventParser.AppHangProvider, 1002, "2026-12-10T09:55:00Z", "<Data>contosonotes.exe</Data><Data>1.0</Data>"))!;
+        Assert.Equal(CrashKind.AppHang, hang.Kind);
+        Assert.Equal("contosonotes.exe", hang.Subject);
+
+        var svc = EventParser.ParseApp(Xml(EventParser.ServiceManagerCrashProvider, 7031, "2026-12-10T09:55:00Z",
+            "<Data Name='param1'>Contoso Update Service</Data><Data Name='param2'>1</Data>"))!;
+        Assert.Equal(CrashKind.ServiceCrash, svc.Kind);
+        Assert.Equal("Contoso Update Service", svc.Subject);
+
+        Assert.Null(EventParser.ParseApp(Xml(EventParser.ServiceManagerCrashProvider, 7036, "2026-12-10T09:55:00Z", "<Data>x</Data>")));
+    }}

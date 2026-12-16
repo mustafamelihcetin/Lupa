@@ -17,6 +17,9 @@ public static class Loc
         CrashKind.HardwareError => T("Hardware error", "Donanım hatası"),
         CrashKind.GpuReset => T("Graphics reset", "Ekran kartı sıfırlandı"),
         CrashKind.DiskError => T("Disk error", "Disk hatası"),
+        CrashKind.AppCrash => T("App crashed", "Uygulama çöktü"),
+        CrashKind.AppHang => T("App stopped responding", "Uygulama yanıt vermedi"),
+        CrashKind.ServiceCrash => T("Service stopped", "Hizmet durdu"),
         _ => k.ToString(),
     };
 
@@ -32,6 +35,12 @@ public static class Loc
                                 "Ekran kartı sürücüsü yanıt vermeyi kesti; Windows onu sıfırladı ve bilgisayar çalışmaya devam etti (ekran bir an kararmış olabilir)."),
         CrashKind.DiskError => T("A disk could not read or write some data, or Windows found damage on it.",
                                  "Bir disk bazı verileri okuyamadı ya da yazamadı, ya da Windows diskte hasar buldu."),
+        CrashKind.AppCrash => T("The app hit an error it could not handle and Windows closed it. The rest of the PC kept running.",
+                                "Uygulama başa çıkamadığı bir hataya düştü ve Windows onu kapattı. Bilgisayarın geri kalanı çalışmaya devam etti."),
+        CrashKind.AppHang => T("The app stopped responding and was closed, by you or by Windows.",
+                               "Uygulama yanıt vermeyi kesti ve kapatıldı; ya sen kapattın ya da Windows."),
+        CrashKind.ServiceCrash => T("A program running in the background stopped unexpectedly. Windows may have started it again.",
+                                    "Arka planda çalışan bir program beklenmedik şekilde durdu. Windows onu yeniden başlatmış olabilir."),
         _ => "",
     };
 
@@ -47,6 +56,12 @@ public static class Loc
                                 "Ekran kartı sürücüsünü temiz kur; ekran kartı hız aşırtmasını kaldır; kartın güç kablolarını kontrol et."),
         CrashKind.DiskError => T("Back up that disk, then check its health with its maker's tool or CrystalDiskInfo. For a USB drive, try another cable and port.",
                                  "O diskteki verileri yedekle, sonra sağlığını üreticisinin aracıyla ya da CrystalDiskInfo ile kontrol et. USB diskse başka bir kablo ve port dene."),
+        CrashKind.AppCrash => T("Update the app. If it keeps crashing, repair or reset it in Settings › Apps, or reinstall it. The same file named every time points at a plug-in or add-on of that app.",
+                                "Uygulamayı güncelle. Çökmeye devam ederse Ayarlar › Uygulamalar'dan onar ya da sıfırla, olmazsa yeniden kur. Her seferinde aynı dosyanın adı geçiyorsa sorun o uygulamanın bir eklentisinde olabilir."),
+        CrashKind.AppHang => T("Update the app. If it hangs while saving or opening files, the disk or a network drive may be slow; check the Disk errors too.",
+                               "Uygulamayı güncelle. Dosya açarken ya da kaydederken donuyorsa disk ya da bir ağ sürücüsü yavaş olabilir; disk hatalarına da bak."),
+        CrashKind.ServiceCrash => T("Once is harmless. If it repeats, update or reinstall the program the service belongs to.",
+                                    "Bir kez olması zararsızdır. Tekrarlıyorsa hizmetin ait olduğu programı güncelle ya da yeniden kur."),
         _ => "",
     };
 }

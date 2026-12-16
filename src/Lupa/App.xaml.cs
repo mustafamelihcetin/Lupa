@@ -8,10 +8,10 @@ using Forms = System.Windows.Forms;
 namespace Lupa;
 
 /// <summary>Everything one read of the System log gives.</summary>
-public sealed record Snapshot(List<CrashEvent> Events, List<ChangeEvent> Changes, DateTime HistoryStart, List<MemoryTest> MemoryTests)
+public sealed record Snapshot(List<CrashEvent> Events, List<ChangeEvent> Changes, DateTime HistoryStart, List<MemoryTest> MemoryTests, List<CrashEvent> Apps)
 {
     public static Snapshot Read() =>
-        new(EventSource.Read(), EventSource.ReadChanges(), EventSource.HistoryStart(), EventSource.ReadMemoryTests());
+        new(EventSource.Read(), EventSource.ReadChanges(), EventSource.HistoryStart(), EventSource.ReadMemoryTests(), EventSource.ReadApps());
 }
 
 public partial class App : Application
@@ -125,7 +125,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log.Write("Reading the log failed: " + ex);
-            snap = new Snapshot([], [], DateTime.Now.AddDays(-EventSource.Days), []);
+            snap = new Snapshot([], [], DateTime.Now.AddDays(-EventSource.Days), [], []);
         }
         _main!.ShowSnapshot(snap);
         if (!announce) return;
