@@ -299,7 +299,7 @@
 
         <!-- Title bar: drag anywhere; the system buttons sit on the right. -->
         <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Margin="24,0,0,0" VerticalAlignment="Center">
-            <Image Source="Assets/lupa.png" Width="16" Height="16" RenderOptions.BitmapScalingMode="Fant" SnapsToDevicePixels="True" VerticalAlignment="Center" />
+            <Image Source="Assets/lupa-small.png" Width="16" Height="16" RenderOptions.BitmapScalingMode="Fant" SnapsToDevicePixels="True" VerticalAlignment="Center" />
             <TextBlock Text="Lupa" FontSize="12" Margin="8,0,0,1" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
         </StackPanel>
 

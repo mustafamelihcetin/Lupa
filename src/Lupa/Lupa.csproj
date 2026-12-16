@@ -26,6 +26,7 @@
   <ItemGroup>
     <Resource Include="Assets\lupa.ico" />
     <Resource Include="Assets\lupa.png" />
+    <Resource Include="Assets\lupa-small.png" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,118 +1,88 @@
-"""Draws the Lupa icon as vector art at any size, the app's .ico and PNG, and the Microsoft Store images.
+"""Draws the Lupa icon, the app's .ico and PNG, and the Microsoft Store images.
 
-One literal metaphor, as the Windows app-icon guidelines ask: a loupe (lupa) looking closely at a crack, the
-trace a crash leaves. Family style, like Kestrel and Dusk: a plated squircle with a calm two-step gradient lit
-from the top left (120 degrees), one ivory symbol, one accent detail. Petrol teal reads as optical glass and
-stays apart from Kestrel's orange and Dusk's indigo; the amber crack is its complement.
+Lupa means a loupe, and in Latin a she-wolf. The icon is both: a wolf, the watcher that guards the PC, looking
+through a jeweller's loupe that magnifies its eye. Family style, like Kestrel and Dusk: a plated squircle with a
+calm gradient lit from the top left, one ivory symbol with soft volume, one warm accent (the amber loupe rim).
 
-Every size is drawn on its own rather than scaled down, and small sizes get thicker strokes (the crack is left
-out at 16 px, where it would only be noise).
+The icon is vector art (src/Lupa/Assets/lupa.svg is the master) rendered with resvg. Small sizes get their own
+drawing: from 32 px down the shading and glint go and the strokes thicken; at 20 px and below only the wolf and
+the loupe remain.
 
-    python -I tools/make-store-art.py <store-folder> [<app-png> <app-ico>]
+    python -m pip install resvg-py pillow
+    python tools/make-store-art.py <store-folder> [<app-png> <app-ico> <master-svg>]
+
+With an app PNG it also writes lupa-small.png next to it: the small-size drawing at 48 px, for places that show
+the icon at 50 px or less.
 """
+import io
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
-
-IVORY = (246, 241, 231)
-AMBER = (245, 180, 84)
-TOP = (52, 132, 126)      # petrol teal, lit from the top left
-BOTTOM = (13, 54, 60)     # deep petrol
-GLOW = (104, 178, 166)
-GLASS = (9, 36, 42)       # the lens: darker than the plate, so the ivory ring and the crack stand out
+import resvg_py
 
 ICO_SIZES = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256]
 
+IVORY, AMBER, INK = "#F6F1E7", "#F2A93B", "#14484B"
 
-def squircle_mask(n: int, inset: float = 0.045, exp: float = 3.4) -> Image.Image:
-    """A superellipse |x|^p + |y|^p <= 1, the family's plate shape."""
-    big = n * 4
-    m = Image.new("L", (big, big), 0)
-    px = m.load()
-    r = big * (0.5 - inset)
-    c = big / 2
-    for y in range(big):
-        dy = abs((y + 0.5 - c) / r)
-        if dy > 1:
-            continue
-        xe = (1 - dy ** exp) ** (1 / exp) * r
-        x0, x1 = int(c - xe), int(c + xe)
-        for x in range(max(0, x0), min(big, x1 + 1)):
-            px[x, y] = 255
-    return m.resize((n, n), Image.LANCZOS)
+# The right half of the wolf's head, from the crown down to the chin; the left half is its mirror image.
+HALF = [("M", 128, 100), ("Q", 146, 98, 156, 88), ("L", 190, 50), ("Q", 196, 46, 197, 54), ("L", 202, 108),
+        ("L", 222, 134), ("L", 202, 142), ("L", 212, 162), ("L", 188, 168), ("Q", 166, 196, 128, 214)]
 
 
-def plate(s: int) -> Image.Image:
-    """Teal to deep petrol along 120 degrees, with a soft ambient light in the top left."""
-    bg = Image.new("RGB", (s, s))
-    d = ImageDraw.Draw(bg)
-    # 120 degrees: mostly downwards, slightly to the right.
-    for y in range(s):
-        for x in range(0, s, max(1, s // 256)):
-            t = min(1.0, max(0.0, (0.82 * y + 0.30 * x) / (1.12 * s)))
-            d.line([(x, y), (x + max(1, s // 256), y)], fill=tuple(int(TOP[i] + (BOTTOM[i] - TOP[i]) * t) for i in range(3)))
-    glow = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(glow).ellipse([-s * 0.30, -s * 0.35, s * 0.62, s * 0.52], fill=120)
-    glow = glow.filter(ImageFilter.GaussianBlur(s * 0.09))
-    return Image.composite(Image.new("RGB", (s, s), GLOW), bg, glow)
-
-
-def symbol(s: int, n: int) -> Image.Image:
-    """The loupe and the crack on a transparent layer, at 4x of the final size n."""
-    small = n <= 32
-    layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    cx, cy, r = s * 0.42, s * 0.42, s * (0.25 if small else 0.235)
-    ring = s * (0.085 if small else 0.062)
-    hw = s * (0.12 if small else 0.10)
-    # Handle first, so the ring covers its inner end.
-    x0, y0, x1, y1 = cx + r * 0.70, cy + r * 0.70, s * 0.775, s * 0.775
-    d.line([(x0, y0), (x1, y1)], fill=IVORY, width=int(hw))
-    for (x, y) in ((x0, y0), (x1, y1)):
-        d.ellipse([x - hw / 2, y - hw / 2, x + hw / 2, y + hw / 2], fill=IVORY)
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=IVORY)
-    ri = r - ring
-    d.ellipse([cx - ri, cy - ri, cx + ri, cy + ri], fill=GLASS)
-    if n > 16:
-        # A crack across the glass: jagged, with one short branch; fewer turns where pixels are few.
-        if small:
-            lines = [[(-0.06, -0.72), (0.18, -0.18), (-0.16, 0.14), (0.10, 0.72)]]
-            pw = s * 0.08
+def head_path() -> str:
+    right = " ".join(f"{c} " + " ".join(str(v) for v in rest) for c, *rest in HALF)
+    left = []
+    for k in range(len(HALF) - 1, 0, -1):  # walk back up the right side, mirrored
+        seg, prev = HALF[k], HALF[k - 1][-2:]
+        if seg[0] == "Q":
+            left.append(f"Q {256 - seg[1]} {seg[2]} {256 - prev[0]} {prev[1]}")
         else:
-            lines = [[(-0.04, -0.80), (0.14, -0.42), (-0.08, -0.12), (0.18, 0.20), (-0.04, 0.48), (0.10, 0.80)],
-                     [(0.18, 0.20), (0.46, 0.34)]]
-            pw = s * 0.042
-        for pts in lines:
-            path = [(cx + x * ri, cy + y * ri) for x, y in pts]
-            d.line(path, fill=AMBER, width=int(pw), joint="curve")
-            for x, y in path:
-                d.ellipse([x - pw / 2, y - pw / 2, x + pw / 2, y + pw / 2], fill=AMBER)
-    return layer
+            left.append(f"L {256 - prev[0]} {prev[1]}")
+    return f"{right} {' '.join(left)} Z"
 
 
-def icon(n: int) -> Image.Image:
-    s = n * 4
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    mask = squircle_mask(s)
-    img.paste(plate(s), (0, 0), mask)
-    # A thin light rim, brightest at the top left, as on Kestrel and Dusk.
-    if n >= 32:
-        edge = mask.filter(ImageFilter.MinFilter(max(3, (s // 160) | 1)))
-        rim = Image.new("L", (s, s), 0)
-        rim.paste(mask)
-        rim = Image.composite(Image.new("L", (s, s), 0), rim, edge)
-        fade = Image.linear_gradient("L").rotate(45, expand=False).resize((s, s))
-        rim = Image.composite(rim, Image.new("L", (s, s), 0), Image.eval(fade, lambda v: 255 - v))
-        img = Image.alpha_composite(img, Image.merge("RGBA", (*[Image.new("L", (s, s), 255)] * 3, Image.eval(rim, lambda v: v * 70 // 255))))
-    sym = symbol(s, n)
-    # A soft shadow under the symbol separates the two layers (light symbol on a dark plate, as the guidelines prefer).
-    if n >= 32:
-        sh = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        sh.paste((4, 20, 24, 120), (0, int(s * 0.012)), sym.split()[3])
-        img = Image.alpha_composite(img, sh.filter(ImageFilter.GaussianBlur(s * 0.018)))
-    img = Image.alpha_composite(img, sym)
-    return img.resize((n, n), Image.LANCZOS)
+def svg(px: int, small: bool = False) -> str:
+    """The icon at px pixels. small (32 px and below) drops the shading and glint; tiny (20 px and below) keeps
+    only the wolf and the loupe."""
+    tiny = px <= 20
+    head = head_path()
+    scale = 0.92 if tiny else (0.88 if small else 0.80)
+    ring_w = 13 if tiny else (9 if small else 6.5)
+    ring_r = 38 if tiny else 31
+    fill = IVORY if small else f"url(#iv{px})"
+    rim = AMBER if small else f"url(#am{px})"
+    glint = "" if small else '<path d="M76 112 A24 24 0 0 1 92 102" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none" opacity=".85"/>'
+    shadow = "" if small else f'<path d="{head}" fill="#04181B" opacity=".45" filter="url(#sh{px})" transform="translate(0 5)"/>'
+    if tiny:
+        eyes = f'<circle cx="95" cy="128" r="{ring_r - ring_w / 2}" fill="{INK}"/>'
+        nose = ""
+    else:
+        # The right eye, and the same eye twice the size behind the loupe.
+        eyes = (f'<path d="M150 132 Q160 118 172 123 Q162 138 150 132 Z" fill="{INK}"/>'
+                f'<path d="M117 132 Q97 108 73 123 Q93 148 117 132 Z" fill="{INK}"/>')
+        nose = f'<path d="M117 174 L139 174 L128 188 Z" fill="{INK}" stroke="{INK}" stroke-width="7" stroke-linejoin="round"/>'
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="{px}" height="{px}">
+<defs>
+<linearGradient id="g{px}" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#2F7A76"/><stop offset="1" stop-color="#0E3A3E"/></linearGradient>
+<radialGradient id="h{px}" cx=".2" cy=".1" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="iv{px}" x1=".15" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#FFFDF7"/><stop offset=".55" stop-color="{IVORY}"/><stop offset="1" stop-color="#E4D9C5"/></linearGradient>
+<linearGradient id="am{px}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F8C062"/><stop offset="1" stop-color="#E0922A"/></linearGradient>
+<filter id="sh{px}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<rect x="8" y="8" width="240" height="240" rx="64" fill="url(#g{px})"/>
+<rect x="8" y="8" width="240" height="240" rx="64" fill="url(#h{px})"/>
+<g transform="translate(128 128) scale({scale}) translate(-128 -132)">{shadow}
+<path d="{head}" fill="{fill}" stroke="{fill}" stroke-width="3" stroke-linejoin="round"/>
+{eyes}
+<circle cx="95" cy="128" r="{ring_r}" fill="none" stroke="{rim}" stroke-width="{ring_w}"/>{glint}
+{nose}
+</g>
+</svg>
+'''
 
+def icon(n: int, small: bool | None = None) -> Image.Image:
+    data = resvg_py.svg_to_bytes(svg_string=svg(n, n <= 32 if small is None else small), width=n, height=n)
+    return Image.open(io.BytesIO(bytes(data))).convert("RGBA")
 
 def backdrop(w: int, h: int) -> Image.Image:
     """Near-black with a teal glow behind the icon, like the Kestrel and Dusk store art."""
@@ -140,8 +110,11 @@ def art(w: int, h: int, icon_size: int) -> Image.Image:
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
+    if len(sys.argv) > 4:
+        Path(sys.argv[4]).write_text(svg(1024), encoding="utf-8")
     if len(sys.argv) > 3:
         icon(256).save(sys.argv[2])  # in-app PNG
+        icon(48, small=True).save(Path(sys.argv[2]).with_name("lupa-small.png"))  # for 16-50 px uses: title bar, small logos
         frames = [icon(n) for n in ICO_SIZES]
         frames[-1].save(sys.argv[3], format="ICO", sizes=[(n, n) for n in ICO_SIZES], append_images=frames[:-1])
     icon(300).save(out / "App tile icon (300x300).png")
