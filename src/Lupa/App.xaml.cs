@@ -59,7 +59,12 @@ public partial class App : Application
             if (langAt >= 0 && langAt + 1 < e.Args.Length) { Loc.IsTurkish = e.Args[langAt + 1].Equals("tr", StringComparison.OrdinalIgnoreCase); System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(Loc.IsTurkish ? "tr-TR" : "en-US"); }
             int themeAt = Array.FindIndex(e.Args, a => a.Equals("--theme", StringComparison.OrdinalIgnoreCase));
             if (themeAt >= 0 && themeAt + 1 < e.Args.Length) ThemeMode = e.Args[themeAt + 1] == "light" ? ThemeMode.Light : ThemeMode.Dark;
-            var shot = new MainWindow { ShowInTaskbar = false };
+            var shot = new MainWindow { ShowInTaskbar = false, ShowActivated = false };
+            if (!e.Args.Contains("--screen", StringComparer.OrdinalIgnoreCase))
+            {
+                shot.WindowStartupLocation = WindowStartupLocation.Manual;
+                shot.Left = -32000; shot.Top = -32000;
+            }
             int sizeAt = Array.FindIndex(e.Args, a => a.Equals("--size", StringComparison.OrdinalIgnoreCase));
             if (sizeAt >= 0 && sizeAt + 1 < e.Args.Length && e.Args[sizeAt + 1].Split('x') is [var sw, var sh]
                 && double.TryParse(sw, out var w) && double.TryParse(sh, out var h)) { shot.Width = w; shot.Height = h; }

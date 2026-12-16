@@ -29,6 +29,25 @@ public partial class MainWindow : Window
         public string Spoken => Sub.Length > 0 ? $"{Title}, {Sub}, {When}" : $"{Title}, {When}";
         public Visibility SubVisibility => Sub.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+    /// <summary>A reason split for scanning: its first clause in weight, the rest under it.</summary>
+    private sealed record Reason(string Lead, string Rest)
+    {
+        public Visibility RestVisibility => Rest.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        public static Reason Of(string text)
+        {
+            int cut = -1;
+            foreach (var sep in new[] { ": ", ". ", " — ", "; " })
+            {
+                int i = text.IndexOf(sep, StringComparison.Ordinal);
+                if (i >= 16 && (cut < 0 || i < cut)) cut = i;
+            }
+            if (cut < 0 || cut > 140) return new Reason(text, "");
+            string lead = text[..cut].TrimEnd('.', ':', ';');
+            string rest = text[(cut + 1)..].TrimStart(' ', '—', ' ');
+            return new Reason(lead, rest.Length > 0 ? char.ToUpper(rest[0]) + rest[1..] : "");
+        }
+    }
     private sealed record HwRow(string Glyph, string Part, string State, Brush Tint, string Text);
     private sealed record ChangeRow(string When, string Kind, string Name, string Flag, string Around, string AroundTip)
     {
@@ -90,8 +109,8 @@ public partial class MainWindow : Window
         ExportButton.Content = Loc.T("Save report", "Raporu kaydet");
         ExportButton.ToolTip = Loc.T("A text file for a forum or a repair shop. Your user name and PC name are left out.", "Forum ya da teknik servis için metin dosyası. Kullanıcı adın ve bilgisayar adın yazılmaz.");
         CausesTitle.Text = Loc.T("Where the evidence points", "Kanıtlar nereyi gösteriyor");
-        CausesNote.Text = Loc.T("How much of the last 30 days' evidence points at each cause. A share of the evidence, not a probability.",
-                                "Son 30 günde kaydedilenlerin her nedene ne kadar işaret ettiği. Kanıtın dağılımıdır, olasılık değil.");
+        CausesNote.Text = Loc.T("The last 30 days' evidence, weighed. Not a probability.",
+                                "Son 30 günün kanıtı, tartılmış hali. Olasılık değil.");
         ReadoutTitle.Text = Loc.T("Last 30 days", "Son 30 gün");
         WhyTitle.Text = Loc.T("Why Lupa thinks so", "Lupa neden böyle düşünüyor");
         DemoText.Text = Loc.T("Example data — not your PC.", "Örnek veri — senin bilgisayarın değil.");
@@ -224,7 +243,10 @@ public partial class MainWindow : Window
         ShowChanges(snap.Changes, shift);
         BuildNav();
 
-        LastRead.Text = _demo ? Loc.T("example data", "örnek veri") : Loc.T($"Updated {DateTime.Now:HH:mm}", $"Güncellendi {DateTime.Now:HH:mm}");
+        LastRead.Text = _demo ? Loc.T("Example data", "Örnek veri") : Loc.T($"Updated {DateTime.Now:HH:mm}", $"Güncellendi {DateTime.Now:HH:mm}");
+        Watching.Text = _demo ? Loc.T("Not your PC", "Senin bilgisayarın değil") : Loc.T("Watching for crashes", "Çökmeler izleniyor");
+        WatchDot.Fill = _demo ? Ink3 : Green;
+        Since.Text = Loc.T($"Records from {snap.HistoryStart:d MMM yyyy}", $"Kayıt başlangıcı {snap.HistoryStart:d MMM yyyy}");
         DemoBanner.Visibility = _demo ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -329,6 +351,8 @@ public partial class MainWindow : Window
         }
     }
 
+    private static string StopsWord(int n) => Loc.T(n == 1 ? "1 stop" : $"{n} stops", $"{n} kapanma");
+
     private void OnScopeSize(object sender, SizeChangedEventArgs e)
     {
         bool wider = Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5;
@@ -367,7 +391,7 @@ public partial class MainWindow : Window
         if (double.IsNaN(VerdictBlock.Width) || Math.Abs(VerdictBlock.Width - verdictWidth) > 0.5) VerdictBlock.Width = verdictWidth;
         double baseY = Math.Max(loupe ? D + 48 : 0, VerdictBlock.ActualHeight + 48);
         Scope.Width = w;
-        Scope.Height = baseY + 32;
+        Scope.Height = baseY + 56;
         double X(DateTime day) => (day - start).TotalDays / total * w;
 
         var byDay = _shown.GroupBy(e => e.Time.Date).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Time).ToList());
@@ -406,7 +430,17 @@ public partial class MainWindow : Window
             Add(new TextBlock { Text = m.ToString("MMM"), FontSize = 12, Foreground = Ink3 }, x + 4, baseY + 8);
             lastX = x;
         }
-        Add(new TextBlock { Text = Loc.T($"Records from {_historyStart:d MMMM yyyy}", $"Kayıt başlangıcı: {_historyStart:d MMMM yyyy}"), FontSize = 12, Foreground = Ink3 }, 0, baseY - 24);
+        Add(new TextBlock { Text = Loc.T($"Everything on record, from {_historyStart:d MMMM yyyy}", $"Tüm kayıt, {_historyStart:d MMMM yyyy} tarihinden bugüne"), FontSize = 12, Foreground = Ink2 }, 0, baseY - 24);
+        var key = new StackPanel { Orientation = Orientation.Horizontal };
+        void KeyItem(UIElement mark, string text)
+        {
+            key.Children.Add(mark);
+            key.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = Ink3, Margin = new Thickness(8, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center });
+        }
+        KeyItem(new Rectangle { Width = 2, Height = 12, Fill = Red, VerticalAlignment = VerticalAlignment.Center }, Loc.T("blue screen", "mavi ekran"));
+        KeyItem(new Rectangle { Width = 2, Height = 12, Fill = Amber, VerticalAlignment = VerticalAlignment.Center }, Loc.T("sudden reset or power-off", "ani kapanma ya da zorla kapatma"));
+        KeyItem(new Ellipse { Width = 4, Height = 4, Fill = Ink3, VerticalAlignment = VerticalAlignment.Center }, Loc.T("warning: the PC kept running", "uyarı: bilgisayar çalışmaya devam etti"));
+        Add(key, 0, baseY + 32);
 
         if (!loupe) return;
 
@@ -453,9 +487,14 @@ public partial class MainWindow : Window
             Add(Hair(cx + Math.Cos(t) * (rad - 2), cy + Math.Sin(t) * (rad - 2), cx + Math.Cos(t) * r2, cy + Math.Sin(t) * r2, i % 6 == 0 ? Ink3 : HairBrush));
         }
         Add(new Ellipse { Width = D, Height = D, Stroke = Accent, StrokeThickness = 3 }, cx - rad, cy - rad);
-        var caption = new TextBlock { Text = Loc.T("last 30 days", "son 30 gün"), FontSize = 12, Foreground = Ink3 };
+        // What the loupe shows, in two short lines inside the glass.
+        var caption = new StackPanel();
+        var count = new TextBlock { Text = StopsWord(_shown.Count(e => e.IsStop && e.Time.Date >= focusFrom)), FontSize = 14, FontWeight = FontWeights.SemiBold,
+                                    Foreground = Ink, HorizontalAlignment = HorizontalAlignment.Center };
+        caption.Children.Add(count);
+        caption.Children.Add(new TextBlock { Text = Loc.T("last 30 days", "son 30 gün"), FontSize = 12, Foreground = Ink3, HorizontalAlignment = HorizontalAlignment.Center });
         caption.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Add(caption, cx - caption.DesiredSize.Width / 2, cy + rad * 0.62);
+        Add(caption, cx - caption.DesiredSize.Width / 2, cy + rad * 0.40);
 
         int stops30 = _shown.Count(e => e.IsStop && e.Time.Date >= focusFrom);
         AutomationProperties.SetName(Scope, Loc.T($"Records from {_historyStart:d MMMM yyyy}; {stops30} stops in the last 30 days.",
@@ -467,7 +506,7 @@ public partial class MainWindow : Window
         bool all = _technical || _allReasons || _notes.Count <= 3;
         var notes = _notes.Skip(1).ToList();
         all = all || notes.Count <= 3;
-        Reasons.ItemsSource = all ? notes : notes.Take(3).ToList();
+        Reasons.ItemsSource = (all ? notes : notes.Take(3)).Select(Reason.Of).ToList();
         MoreReasons.Visibility = _technical || notes.Count <= 3 ? Visibility.Collapsed : Visibility.Visible;
         MoreReasons.Content = _allReasons ? Loc.T("Show fewer", "Daha az göster") : Loc.T($"All reasons ({notes.Count})", $"Tüm gerekçeler ({notes.Count})");
     }
@@ -1147,7 +1186,6 @@ public partial class MainWindow : Window
         double scale = Math.Clamp(e.NewSize.Width / 1500.0, 1.0, 1.3);
         Zoom.ScaleX = Zoom.ScaleY = scale;
         if (System.Windows.Shell.WindowChrome.GetWindowChrome(this) is { } chrome) chrome.CaptionHeight = 44 * scale;
-        TitleRight.Margin = new Thickness(0, 0, 150 / scale, 0); // the caption buttons do not scale
         double w = e.NewSize.Width / scale;
         bool collapse = w < 900;
         if (collapse != _railCollapsed)
@@ -1155,6 +1193,7 @@ public partial class MainWindow : Window
             _railCollapsed = collapse;
             RailColumn.Width = new GridLength(collapse ? 64 : 232);
             ModeLabel.Visibility = collapse ? Visibility.Collapsed : Visibility.Visible;
+            Status.Visibility = collapse ? Visibility.Collapsed : Visibility.Visible;
             
             ((FrameworkElement)ModePlain.Parent).Parent.SetValue(VisibilityProperty, collapse ? Visibility.Collapsed : Visibility.Visible);
             BuildNav();

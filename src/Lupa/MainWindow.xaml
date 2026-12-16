@@ -166,9 +166,9 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bg" Background="Transparent" CornerRadius="6" Padding="12,0">
+                        <Border x:Name="Bg" Background="Transparent" CornerRadius="6" Padding="16,0">
                             <Grid>
-                                <Ellipse x:Name="Bar" Width="6" Height="6" HorizontalAlignment="Left" Margin="-9,0,0,0" StrokeThickness="1.5" Stroke="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Hidden" />
+                                <Ellipse x:Name="Bar" Width="6" Height="6" HorizontalAlignment="Left" Margin="-12,0,0,0" StrokeThickness="1.5" Stroke="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Hidden" />
                                 <ContentPresenter VerticalAlignment="Center" />
                             </Grid>
                         </Border>
@@ -298,21 +298,16 @@
         </Grid.ColumnDefinitions>
 
         <!-- Title bar: drag anywhere; the system buttons sit on the right. -->
-        <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Margin="20,0,0,0" VerticalAlignment="Center">
+        <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Margin="24,0,0,0" VerticalAlignment="Center">
             <Image Source="Assets/lupa.png" Width="16" Height="16" RenderOptions.BitmapScalingMode="Fant" SnapsToDevicePixels="True" VerticalAlignment="Center" />
             <TextBlock Text="Lupa" FontSize="12" Margin="8,0,0,1" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-        </StackPanel>
-        <StackPanel x:Name="TitleRight" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,150,0" VerticalAlignment="Center">
-            <TextBlock x:Name="LastRead" FontSize="12" FontWeight="Normal" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Margin="0,0,2,0" />
-            <Button x:Name="RefreshButton" Style="{StaticResource Quiet}" Click="OnRefresh" Padding="8" Margin="0,0,12,0" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                    WindowChrome.IsHitTestVisibleInChrome="True">
-                <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" FontSize="14" />
-            </Button>
         </StackPanel>
 
         <!-- Rail: the four questions, then how to read them and the rest. -->
         <Grid Grid.Row="1" Margin="0,8,0,16">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -336,14 +331,34 @@
                 </ListBox.ItemTemplate>
             </ListBox>
             <!-- Footer on the same grid as the nav items: 8 px from the rail's edges, content at 20 px. -->
-            <StackPanel x:Name="RailFooter" Grid.Row="1" Margin="8,0,8,0">
-                <TextBlock x:Name="ModeLabel" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Margin="12,0,0,8" />
-                <Border CornerRadius="7" Padding="2" Background="{DynamicResource ControlAltFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <!-- What Lupa is doing: watching, when it last read the records, how far back they go. -->
+            <StackPanel x:Name="Status" Grid.Row="1" Margin="24,24,16,0">
+                <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="WatchDot" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock x:Name="Watching" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <DockPanel Margin="0,8,0,0">
+                            <Button x:Name="RefreshButton" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="OnRefresh" Padding="8,4" Margin="0,-4,-8,-4"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" FontSize="12" />
+                            </Button>
+                            <TextBlock x:Name="LastRead" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                        </DockPanel>
+                        <TextBlock x:Name="Since" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Margin="16,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+                <TextBlock x:Name="ModeLabel" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Margin="0,24,0,8" />
+                <Border Margin="-16,0,-8,0" CornerRadius="7" Padding="2" Background="{DynamicResource ControlAltFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                     <UniformGrid Columns="2">
                         <RadioButton x:Name="ModePlain" GroupName="Mode" Style="{StaticResource Segment}" Checked="OnMode" />
                         <RadioButton x:Name="ModeTech" GroupName="Mode" Style="{StaticResource Segment}" Checked="OnMode" />
                     </UniformGrid>
                 </Border>
+            </StackPanel>
+
+            <StackPanel x:Name="RailFooter" Grid.Row="3" Margin="8,0,8,0">
 <ListBox x:Name="NavSettings" SelectionChanged="OnNavigateSettings" BorderThickness="0" Background="Transparent" Margin="-8,8,-8,0"
                          ItemContainerStyle="{StaticResource NavItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemTemplate="{Binding ItemTemplate, ElementName=Nav}" />
             </StackPanel>
@@ -421,7 +436,11 @@
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" Padding="0,12">
-                                                <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="14" LineHeight="22" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Lead}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" LineHeight="20" />
+                                                    <TextBlock Text="{Binding Rest}" TextWrapping="Wrap" FontSize="14" LineHeight="20" Margin="0,4,0,0"
+                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" Visibility="{Binding RestVisibility}" />
+                                                </StackPanel>
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
