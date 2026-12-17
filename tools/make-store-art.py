@@ -2,7 +2,8 @@
 
 Lupa means a loupe, and in Latin a she-wolf. The icon is both: a wolf, the watcher that guards the PC, looking
 through a jeweller's loupe that magnifies its eye. Family style, like Kestrel and Dusk: a plated squircle with a
-calm gradient lit from the top left, one ivory symbol with soft volume, one warm accent (the amber loupe rim).
+calm Windows-blue gradient lit from the top left (the blue of the blue screen it explains; the
+family's other hues are taken: Kestrel orange, Dusk indigo, Sesame teal, Lumen mustard, Rota violet), one ivory symbol with soft volume, one warm accent (the amber loupe rim).
 
 The icon is vector art (src/Lupa/Assets/lupa.svg is the master) rendered with resvg. Small sizes get their own
 drawing: from 32 px down the shading and glint go and the strokes thicken; at 20 px and below only the wolf and
@@ -22,7 +23,7 @@ import resvg_py
 
 ICO_SIZES = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256]
 
-IVORY, AMBER, INK = "#F6F1E7", "#F2A93B", "#14484B"
+IVORY, AMBER, INK = "#F6F1E7", "#F2A93B", "#0E3466"
 
 # The right half of the wolf's head, from the crown down to the chin; the left half is its mirror image.
 HALF = [("M", 128, 100), ("Q", 146, 98, 156, 88), ("L", 190, 50), ("Q", 196, 46, 197, 54), ("L", 202, 108),
@@ -41,20 +42,33 @@ def head_path() -> str:
     return f"{right} {' '.join(left)} Z"
 
 
+def plate_path(inset: float = 0.045, exp: float = 3.4, steps: int = 180) -> str:
+    """The family's plate: a superellipse |x|^p + |y|^p = 1, as on Kestrel, Dusk and Sesame."""
+    import math
+    r, c = 256 * (0.5 - inset), 128
+    pts = []
+    for i in range(steps):
+        a = 2 * math.pi * i / steps
+        co, si = math.cos(a), math.sin(a)
+        pts.append((c + r * math.copysign(abs(co) ** (2 / exp), co), c + r * math.copysign(abs(si) ** (2 / exp), si)))
+    return "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in pts) + " Z"
+
+
 def svg(px: int, small: bool = False) -> str:
     """The icon at px pixels. small (32 px and below) drops the shading and glint; tiny (20 px and below) keeps
     only the wolf and the loupe."""
     tiny = px <= 20
     head = head_path()
+    plate = plate_path()
     scale = 0.96 if tiny else (0.92 if small else 0.80)
     # Small sizes sit on dark title bars and taskbars: a lighter plate keeps the tile visible there.
-    top, bottom = ("#4A9C96", "#1F6466") if small else ("#2F7A76", "#0E3A3E")
+    top, bottom = ("#3D9BEB", "#1559A6") if small else ("#2B86D8", "#0C3B78")
     ring_w = 13 if tiny else (9 if small else 6.5)
     ring_r = 38 if tiny else 31
     fill = IVORY if small else f"url(#iv{px})"
     rim = AMBER if small else f"url(#am{px})"
     glint = "" if small else '<path d="M76 112 A24 24 0 0 1 92 102" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none" opacity=".85"/>'
-    shadow = "" if small else f'<path d="{head}" fill="#04181B" opacity=".45" filter="url(#sh{px})" transform="translate(0 5)"/>'
+    shadow = "" if small else f'<path d="{head}" fill="#04152E" opacity=".45" filter="url(#sh{px})" transform="translate(0 5)"/>'
     if tiny:
         eyes = f'<circle cx="95" cy="128" r="{ring_r - ring_w / 2}" fill="{INK}"/>'
         nose = ""
@@ -71,8 +85,9 @@ def svg(px: int, small: bool = False) -> str:
 <linearGradient id="am{px}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F8C062"/><stop offset="1" stop-color="#E0922A"/></linearGradient>
 <filter id="sh{px}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
 </defs>
-<rect x="8" y="8" width="240" height="240" rx="64" fill="url(#g{px})"/>
-<rect x="8" y="8" width="240" height="240" rx="64" fill="url(#h{px})"/>
+<path d="{plate}" fill="url(#g{px})"/>
+<path d="{plate}" fill="url(#h{px})"/>
+<path d="{plate}" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="2"/>
 <g transform="translate(128 128) scale({scale}) translate(-128 -132)">{shadow}
 <path d="{head}" fill="{fill}" stroke="{fill}" stroke-width="3" stroke-linejoin="round"/>
 {eyes}
@@ -87,13 +102,13 @@ def icon(n: int, small: bool | None = None) -> Image.Image:
     return Image.open(io.BytesIO(bytes(data))).convert("RGBA")
 
 def backdrop(w: int, h: int) -> Image.Image:
-    """Near-black with a teal glow behind the icon, like the Kestrel and Dusk store art."""
-    base = Image.new("RGB", (w, h), (14, 19, 21))
+    """Near-black with a blue glow behind the icon, like the Kestrel and Dusk store art."""
+    base = Image.new("RGB", (w, h), (12, 16, 24))
     glow = Image.new("L", (w, h), 0)
     r = max(w, h) * 0.42
     ImageDraw.Draw(glow).ellipse([w / 2 - r, h / 2 - r, w / 2 + r, h / 2 + r], fill=150)
     glow = glow.filter(ImageFilter.GaussianBlur(max(w, h) * 0.12))
-    return Image.composite(Image.new("RGB", (w, h), (22, 70, 72)), base, glow)
+    return Image.composite(Image.new("RGB", (w, h), (20, 58, 108)), base, glow)
 
 
 def art(w: int, h: int, icon_size: int) -> Image.Image:
