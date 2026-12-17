@@ -389,18 +389,28 @@ public partial class MainWindow : Window
         catch (Win32Exception e) { Log.Write($"{target} did not open: " + e.Message); }
     }
 
+    /// <summary>The step as it is stored with an attempt (long steps are shortened).</summary>
+    private static string StepKey(string step) => step.Length > 90 ? step[..90].TrimEnd() + "…" : step;
+
     private void ShowAttempt()
     {
         var last = _demo ? null : SeenStore.Load(SeenStore.DefaultPath).Attempts.LastOrDefault();
         AttemptText.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
         if (last is not null) AttemptText.Text = AttemptResult.Of(last, _shown, _historyStart, DateTime.Now).Text;
+
+        // Once this step is marked, the button says so and rests until the week is up: pressing it again changes nothing.
+        bool marked = last is not null && _verdict is not null && last.What == StepKey(_verdict.FirstStep) && DateTime.Now - last.Time < TimeSpan.FromDays(7);
+        Tried.IsEnabled = !marked;
+        Tried.Content = marked ? Loc.T("✓ Marked as tried", "✓ Denendi olarak işaretlendi") : Loc.T("I tried this", "Bunu denedim");
     }
 
     private void OnTried(object sender, RoutedEventArgs args)
     {
         if (_verdict is null || _demo) return;
         var store = SeenStore.Load(SeenStore.DefaultPath);
-        store.Attempts.Add(new Attempt(DateTime.Now, _verdict.FirstStep.Length > 90 ? _verdict.FirstStep[..90].TrimEnd() + "…" : _verdict.FirstStep));
+        var step = StepKey(_verdict.FirstStep);
+        if (store.Attempts.LastOrDefault() is { } prev && prev.What == step && DateTime.Now - prev.Time < TimeSpan.FromDays(7)) { ShowAttempt(); return; }
+        store.Attempts.Add(new Attempt(DateTime.Now, step));
         if (store.Attempts.Count > 20) store.Attempts.RemoveAt(0);
         try { store.Save(SeenStore.DefaultPath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("Attempt not saved: " + e.Message); }
@@ -468,7 +478,7 @@ public partial class MainWindow : Window
             var v = new TextBlock { Text = value, FontSize = mono ? 14 : 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis };
             if (mono) v.FontFamily = new FontFamily("Cascadia Mono, Consolas");
             p.Children.Add(v);
-            p.Children.Add(new TextBlock { Text = sub, FontSize = 12, Foreground = Ink3, TextTrimming = TextTrimming.CharacterEllipsis });
+            p.Children.Add(new TextBlock { Text = sub, FontSize = 12, Foreground = Ink3, TextWrapping = TextWrapping.Wrap });
             return new Border { Child = p, Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(4, 0, 4, 0), CornerRadius = new CornerRadius(8),
                                 Background = R("SubtleFillColorSecondaryBrush", Colors.Transparent) };
         }
@@ -560,7 +570,7 @@ public partial class MainWindow : Window
         var today = DateTime.Today;
         var start = _historyStart.Date < today.AddDays(-59) ? _historyStart.Date : today.AddDays(-59);
         int total = (int)(today - start).TotalDays + 1;
-        double slot = w / total, baseY = 84, barH = 30;
+        double slot = w / total, baseY = 104, barH = 30; // two stacked bars end at 38: clear of the band's label (6–22)
         double X(DateTime day) => (day - start).TotalDays * slot;
         var byDay = _shown.GroupBy(e => e.Time.Date).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Time).ToList());
         var focusFrom = today.AddDays(-29);

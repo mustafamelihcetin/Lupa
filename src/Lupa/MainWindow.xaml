@@ -462,7 +462,7 @@
                                     <TextBlock x:Name="RecordTitle" DockPanel.Dock="Left" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                                     <TextBlock x:Name="RecordNote" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Margin="12,1,16,0" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
-                                <Canvas x:Name="Record" Height="116" Margin="0,16,0,0" ClipToBounds="True" SizeChanged="OnRecordSize" />
+                                <Canvas x:Name="Record" Height="136" Margin="0,16,0,0" ClipToBounds="True" SizeChanged="OnRecordSize" />
                             </StackPanel>
                         </Border>
 
