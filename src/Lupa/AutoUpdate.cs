@@ -32,6 +32,9 @@ static class AutoUpdate
     /// <summary>A newer release was found by the daily check; the window offers it.</summary>
     internal static event Action<Release>? Available;
 
+    /// <summary>The newer release, once found: a window opened later still offers it.</summary>
+    internal static Release? Found { get; private set; }
+
     /// <summary>The Settings switch "Tell me when a new version is out". "off" in updates.txt stops the daily check.</summary>
     internal static bool IsEnabled
     {
@@ -73,7 +76,7 @@ static class AutoUpdate
             var rel = await LatestAsync();
             Directory.CreateDirectory(Folder);
             File.WriteAllText(PrefFile, "on|" + DateTime.UtcNow.ToString("O"));
-            if (rel is not null && rel.Version > Trim(Current)) Available?.Invoke(rel);
+            if (rel is not null && rel.Version > Trim(Current)) { Found = rel; Available?.Invoke(rel); }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException or UnauthorizedAccessException)
         {

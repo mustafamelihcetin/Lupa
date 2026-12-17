@@ -206,16 +206,29 @@ public partial class MainWindow : Window
 
         LabelSettings();
         ApplyBrand();
-        AutoUpdate.Available += rel => Dispatcher.BeginInvoke(() => OfferUpdate(rel));
+        AutoUpdate.Available += OnUpdateAvailable;
+        if (AutoUpdate.Found is { } found) OfferUpdate(found); // found while the window was closed
         BuildNav();
         Nav.SelectedIndex = 0;
         KeyDown += OnKey;
         // Windows switched light/dark or the accent colour: draw everything again with the new colours.
-        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, e) =>
-        {
-            if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color or Microsoft.Win32.UserPreferenceCategory.VisualStyle)
-                Dispatcher.BeginInvoke(() => { ApplyBrand(); if (_current is not null) Render(_current); }, System.Windows.Threading.DispatcherPriority.Background);
-        };
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPreference;
+    }
+
+    private void OnUpdateAvailable(AutoUpdate.Release rel) => Dispatcher.BeginInvoke(() => OfferUpdate(rel));
+
+    private void OnPreference(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color or Microsoft.Win32.UserPreferenceCategory.VisualStyle)
+            Dispatcher.BeginInvoke(() => { ApplyBrand(); if (_current is not null) Render(_current); }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    /// <summary>Static events would keep a closed window alive; let go of them.</summary>
+    protected override void OnClosed(EventArgs e)
+    {
+        AutoUpdate.Available -= OnUpdateAvailable;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnPreference;
+        base.OnClosed(e);
     }
 
     private void OnKey(object sender, KeyEventArgs e)
@@ -1203,15 +1216,24 @@ public partial class MainWindow : Window
     /// <summary>The lens: concentric hairline rings in the lower right, as Kestrel's contour lines.</summary>
     private void DrawLens()
     {
-        Lens.Children.Clear();
-        var stroke = (Brush)Resources["AccentTextFillColorPrimaryBrush"];
-        for (int i = 1; i <= 9; i++)
+        // The accent at 16%, baked into the pen: one frozen drawing, so the rings cost nothing after the first frame.
+        var c = ((SolidColorBrush)Resources["AccentTextFillColorPrimaryBrush"]).Color;
+        var thin = new Pen(new SolidColorBrush(Color.FromArgb(0x29, c.R, c.G, c.B)), 1.4);
+        var thick = new Pen(thin.Brush, 3);
+        var group = new DrawingGroup();
+        using (var dc = group.Open())
         {
-            double r = 60 + i * 52;
-            var e = new Ellipse { Width = r * 2, Height = r * 2, Stroke = stroke, StrokeThickness = i == 4 ? 3 : 1.4 };
-            Canvas.SetLeft(e, 860 - r); Canvas.SetTop(e, 880 - r);
-            Lens.Children.Add(e);
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 1000, 1000)); // keeps the 1000×1000 frame
+            for (int i = 1; i <= 9; i++)
+            {
+                double r = 60 + i * 52;
+                dc.DrawEllipse(null, i == 4 ? thick : thin, new Point(860, 880), r, r);
+            }
         }
+        group.ClipGeometry = new RectangleGeometry(new Rect(0, 0, 1000, 1000));
+        var image = new DrawingImage(group);
+        image.Freeze();
+        Lens.Source = image;
     }
 
     // ---- settings ----
@@ -1535,7 +1557,8 @@ public partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         // Closing the window keeps watching from the tray; Quit is in the tray menu.
-        if (!AllowClose) { e.Cancel = true; Hide(); HiddenToTray?.Invoke(); }
+        // The window really closes (the app frees it); the tray keeps watching.
+        if (!AllowClose) HiddenToTray?.Invoke();
         base.OnClosing(e);
     }
 

@@ -28,6 +28,7 @@ public partial class App : Application
     private EventWaitHandle? _activate;
     private Forms.NotifyIcon? _tray;
     private MainWindow? _main;
+    private Snapshot? _snap; // kept while the window is closed: a few KB, against ~60 MB of window
     private TrayMenu? _menu;
     private EventLogWatcher? _watcher;
     private DispatcherTimer? _settle;
@@ -104,14 +105,12 @@ public partial class App : Application
             { IsBackground = true, Name = "Lupa.Activate" }.Start();
 
         Migration.FromCrashlens(); // before anything reads the settings
-        _main = new MainWindow();
-        _main.HiddenToTray += OnHiddenToTray;
         CreateTray();
         AutoUpdate.Start();
 
         bool startHidden = e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase) || Autostart.StartedAtSignIn;
         if (!startHidden) ShowMain();
-        if (e.Args.Contains("--demo", StringComparer.OrdinalIgnoreCase)) _main.ShowDemo();
+        if (e.Args.Contains("--demo", StringComparer.OrdinalIgnoreCase)) { ShowMain(); _main!.ShowDemo(); }
 
         _ = Load(announce: true);
         _watcher = EventSource.Watch(() => Dispatcher.BeginInvoke(Settle));
@@ -143,7 +142,9 @@ public partial class App : Application
             Log.Write("Reading the log failed: " + ex);
             snap = new Snapshot([], [], DateTime.Now.AddDays(-EventSource.Days), [], []);
         }
-        _main!.ShowSnapshot(snap);
+        _snap = snap;
+        _main?.ShowSnapshot(snap);
+        if (_main is null) ReleaseMemory(); // in the tray, the reading's leftovers go back to Windows
         if (!announce) return;
         var store = SeenStore.Load(SeenStore.DefaultPath);
         var fresh = store.TakeNew(snap.Events);
@@ -203,11 +204,29 @@ public partial class App : Application
 
     private void ShowMain()
     {
-        if (_main is null) return;
+        if (_main is null)
+        {
+            // The window exists only while it is open: watching from the tray needs no visuals.
+            _main = new MainWindow();
+            _main.HiddenToTray += OnHiddenToTray;
+            _main.Closed += (_, _) => { _main = null; ReleaseMemory(); };
+            if (_snap is not null) _main.ShowSnapshot(_snap);
+        }
         _main.Show();
         if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
         _main.Activate();
     }
+
+    /// <summary>After the window closes: collect it, and hand the freed pages back to Windows.</summary>
+    private static void ReleaseMemory()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+        GC.WaitForPendingFinalizers();
+        SetProcessWorkingSetSize(System.Diagnostics.Process.GetCurrentProcess().Handle, -1, -1);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool SetProcessWorkingSetSize(IntPtr process, nint min, nint max);
 
     private void Quit()
     {

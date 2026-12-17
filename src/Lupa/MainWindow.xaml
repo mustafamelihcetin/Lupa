@@ -337,9 +337,8 @@
         <Grid Grid.RowSpan="2" Grid.ColumnSpan="2" Panel.ZIndex="-1" IsHitTestVisible="False" ClipToBounds="True">
             <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="1*" /><RowDefinition Height="2*" /></Grid.RowDefinitions>
-            <Viewbox Grid.Column="1" Grid.Row="1" Stretch="UniformToFill" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                <Canvas x:Name="Lens" Width="1000" Height="1000" Opacity="0.16" />
-            </Viewbox>
+            <!-- One frozen vector drawing: no per-ring elements, no opacity layer, scaled by the compositor. -->
+            <Image x:Name="Lens" Grid.Column="1" Grid.Row="1" Stretch="UniformToFill" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
         </Grid>
 
         <!-- Title bar: drag anywhere; the system buttons sit on the right. -->
