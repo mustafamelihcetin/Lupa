@@ -755,7 +755,8 @@ public partial class MainWindow : Window
             if (e.Dump?.Prime is { } p) parts.Add($"{p.Module.Name} · {Report.SourceName(p.Source)}");
             else if (e.Dump?.KernelOnly == true) parts.Add(Loc.T("no driver (Windows itself)", "sürücü yok (Windows'un kendisi)"));
             if (e.Whea is { } w) parts.Add(Report.WheaText(w));
-            if (parts.Count == 0 && e.Detail is { } d) parts.Add(d);
+            if (parts.Count == 0 && e.Detail is { } d)
+                parts.Add(d == EventParser.DuringSleep ? Loc.T("while going to sleep or waking up", "uykuya geçerken ya da uyanırken") : d);
             sub = string.Join("  ·  ", parts);
         }
         else

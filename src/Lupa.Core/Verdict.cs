@@ -119,6 +119,11 @@ public static class Summary
     /// <summary>No stops this month: calm, unless the PC is showing warning signs that come before crashes.</summary>
     private static Verdict Quiet(List<CrashEvent> recent)
     {
+        int cuts = recent.Count(e => e.Kind == CrashKind.ShutdownCut);
+        if (cuts >= 3)
+            return new Verdict(VerdictLevel.Warning,
+                Loc.T($"No crashes, but {cuts} shutdowns were cut short", $"Çökme yok ama {cuts} kapanma yarıda kesildi"),
+                Diagnosis.ShutdownAdvice(), Confidence.Moderate);
         if (recent.Any(e => e.Kind == CrashKind.HardwareError && e.Whea?.Part is HardwarePart.Cpu or HardwarePart.Memory))
             return new Verdict(VerdictLevel.Warning,
                 Loc.T("No crashes, but the CPU or RAM corrected errors", "Çökme yok ama işlemci ya da RAM hata düzeltti"),

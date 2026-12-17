@@ -119,7 +119,9 @@ public static partial class EventParser
                           string.Equals(Named("LongPowerButtonPressDetected"), "true", StringComparison.OrdinalIgnoreCase);
             // SleepInProgress holds the power state Windows was moving to; 6 is shutdown. Power lost then is a shutdown
             // that hung or was cut short, not a crash while the PC was in use.
-            bool shuttingDown = ParseUInt(Named("SleepInProgress")) == 6;
+            uint state = ParseUInt(Named("SleepInProgress"));
+            bool shuttingDown = state == 6;
+            bool sleeping = state is >= 2 and <= 5; // sleep (S1–S3) or hibernate (S4)
             if (bc != 0)
             {
                 // The matching 1001 event carries the same bug check with its dump; this is the fallback.
@@ -127,7 +129,9 @@ public static partial class EventParser
                     .Select(n => Named(n) ?? "").ToList();
                 return new CrashEvent(time, CrashKind.BlueScreen, bc, ps);
             }
-            return new CrashEvent(time, button ? CrashKind.PowerButton : shuttingDown ? CrashKind.ShutdownCut : CrashKind.SuddenReset);
+            if (button) return new CrashEvent(time, CrashKind.PowerButton);
+            if (shuttingDown) return new CrashEvent(time, CrashKind.ShutdownCut);
+            return new CrashEvent(time, CrashKind.SuddenReset, Detail: sleeping ? DuringSleep : null);
         }
 
         if (provider == WheaProvider)
@@ -163,6 +167,9 @@ public static partial class EventParser
 
     /// <summary>Detail of a reset known only from event 6008; dropped when a richer record of the same stop exists.</summary>
     public const string UnexpectedShutdown = "EventLog 6008";
+
+    /// <summary>The Detail of a sudden reset that happened while the PC was going to sleep, asleep, or waking up.</summary>
+    public const string DuringSleep = "Kernel-Power 41 · sleep";
 
     /// <summary>
     /// Which part a WHEA record names: 17 is a corrected PCIe error, 19 a corrected machine check (CPU),

@@ -146,4 +146,13 @@ public class EventParserTests
         Assert.Equal(CrashKind.GpuReset, e.Kind);
         Assert.False(e.IsStop);
     }
+
+    [Fact]
+    public void Power_lost_during_sleep_is_a_sudden_reset_marked_as_sleep()
+    {
+        var e = EventParser.Parse(Xml(EventParser.KernelPowerProvider, 41, "2026-12-01T09:35:20Z",
+            "<Data Name='BugcheckCode'>0</Data><Data Name='SleepInProgress'>4</Data><Data Name='PowerButtonTimestamp'>0</Data>"))!;
+        Assert.Equal(CrashKind.SuddenReset, e.Kind);
+        Assert.Equal(EventParser.DuringSleep, e.Detail);
+    }
 }

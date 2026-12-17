@@ -106,6 +106,17 @@ public static class EventSource
     /// Apps installed in the last <paramref name="days"/>, from the uninstall list in the registry. Windows keeps only the
     /// day (InstallDate, yyyyMMdd), and an update of an app moves it. Windows' own components and updates are left out.
     /// </summary>
+    /// <summary>Windows' Fast Startup (hybrid shutdown): on when HiberbootEnabled is 1. Null when it cannot be read.</summary>
+    public static bool? FastStartupOn()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power");
+            return key?.GetValue("HiberbootEnabled") is int v ? v == 1 : null;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
+    }
+
     private static IEnumerable<ChangeEvent> InstalledApps(int days)
     {
         var since = DateTime.Today.AddDays(-days);

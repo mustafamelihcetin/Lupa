@@ -14,6 +14,7 @@ public sealed record Snapshot(List<CrashEvent> Events, List<ChangeEvent> Changes
     {
         var disks = DiskModels.Read();
         Diagnosis.DiskModel = n => disks.TryGetValue(n, out var m) ? m : null;
+        Diagnosis.FastStartup = EventSource.FastStartupOn();
         return new(EventSource.Read(), EventSource.ReadChanges(), EventSource.HistoryStart(), EventSource.ReadMemoryTests(), EventSource.ReadApps());
     }
 }

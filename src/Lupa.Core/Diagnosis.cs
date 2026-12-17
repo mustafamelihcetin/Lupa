@@ -30,8 +30,14 @@ public static class Diagnosis
         int cuts = recent.Count(e => e.Kind == CrashKind.ShutdownCut);
         if (cuts > 0)
             notes.Add(Loc.T(
-                $"{cuts} time(s) the power went while Windows was shutting down. The PC was not in use, so these are not counted as crashes: wait for the shutdown to finish before switching off at the wall, or turn off Fast Startup if it happens by itself.",
-                $"Windows {cuts} kez kapanırken elektrik gitti. Bilgisayar kullanımda değildi, bu yüzden bunlar çökme sayılmadı: prizden kapatmadan önce kapanmanın bitmesini bekle, kendiliğinden oluyorsa Hızlı Başlatma'yı kapat."));
+                $"{cuts} time(s) the power went while Windows was shutting down. The PC was not in use, so these are not counted as crashes. ",
+                $"Windows {cuts} kez kapanırken elektrik gitti. Bilgisayar kullanımda değildi, bu yüzden bunlar çökme sayılmadı. ") + ShutdownAdvice());
+
+        int asleep = stops.Count(e => e.Kind == CrashKind.SuddenReset && e.Detail == EventParser.DuringSleep);
+        if (asleep >= 2)
+            notes.Add(Loc.T(
+                $"{asleep} of the sudden resets came while the PC was going to sleep or waking up: a sleep problem, usually a driver or the BIOS. Update the chipset and graphics drivers and the BIOS; until then, use shut down instead of sleep.",
+                $"Ani kapanmaların {asleep} tanesi bilgisayar uykuya geçerken ya da uyanırken oldu: bir uyku sorunu, genelde bir sürücü ya da BIOS. Yonga seti ve ekran kartı sürücülerini ve BIOS'u güncelle; o zamana kadar uyku yerine kapatmayı kullan."));
 
         if (codes.Count >= 2 && blue >= Summary.MixedCodesMinimum)
             notes.Add(Loc.T(
@@ -179,6 +185,20 @@ public static class Diagnosis
 
     /// <summary>The model of disk number N ("Samsung SSD 980 1TB"), when the app can look it up; null otherwise.</summary>
     public static Func<int, string?>? DiskModel { get; set; }
+
+    /// <summary>Whether Windows' Fast Startup is on (null: not known). Set by the app; it decides the advice for cut shutdowns.</summary>
+    public static bool? FastStartup { get; set; }
+
+    /// <summary>The advice for shutdowns cut short, knowing whether Fast Startup is on.</summary>
+    public static string ShutdownAdvice() => FastStartup switch
+    {
+        true => Loc.T("Fast Startup is on, and it often leaves shutdowns half done: turn it off (Control Panel › Power Options › Choose what the power buttons do). Also wait for the lights to go off before switching off at the wall.",
+                      "Hızlı Başlatma açık ve kapanmaları sık sık yarım bırakır: kapat (Denetim Masası › Güç Seçenekleri › Güç düğmelerinin yapacaklarını seçin). Prizden kapatmadan önce de ışıkların sönmesini bekle."),
+        false => Loc.T("Fast Startup is already off. Wait for the lights to go off before switching off at the wall; if shutdown itself hangs, update the chipset and graphics drivers.",
+                       "Hızlı Başlatma zaten kapalı. Prizden kapatmadan önce ışıkların sönmesini bekle; kapanmanın kendisi takılıyorsa yonga seti ve ekran kartı sürücülerini güncelle."),
+        _ => Loc.T("Wait for the shutdown to finish before switching off at the wall, or turn off Fast Startup if it happens by itself.",
+                   "Prizden kapatmadan önce kapanmanın bitmesini bekle, kendiliğinden oluyorsa Hızlı Başlatma'yı kapat."),
+    };
 
     /// <summary>
     /// "\Device\Harddisk6\DR9" → its model, "Samsung SSD 980 1TB", when the disk is still attached;
