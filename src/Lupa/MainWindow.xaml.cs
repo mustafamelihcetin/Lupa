@@ -32,6 +32,9 @@ public partial class MainWindow : Window
     /// <summary>A reason split for scanning: its first clause in weight, the rest under it.</summary>
     private sealed record Reason(string Lead, string Rest)
     {
+        public string Glyph { get; init; } = "\uE946";
+        public Brush? Tint { get; init; }
+        public Brush? Soft { get; init; }
         public Visibility RestVisibility => Rest.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         public static Reason Of(string text)
@@ -82,6 +85,67 @@ public partial class MainWindow : Window
     private Brush CellEmpty => R("ControlStrongStrokeColorDisabledBrush", Colors.Gray);
     private static readonly FontFamily Figures = new("Segoe UI Variable Display, Segoe UI");
 
+    /// <summary>One colour and icon per kind of trouble, the same on the record, the figures, the evidence and the reasons.</summary>
+    private enum Hue { Crash, Power, Hardware, Graphics, Disk, Driver, Change, Info }
+
+    private bool IsDark => (TryFindResource("TextFillColorPrimaryBrush") as SolidColorBrush)?.Color is { } c
+                           && (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255 > 0.5;
+
+    private Color HueColor(Hue h) => (h, IsDark) switch
+    {
+        (Hue.Crash, true) => Color.FromRgb(0xFF, 0x8A, 0x8A), (Hue.Crash, false) => Color.FromRgb(0xC4, 0x2B, 0x1C),
+        (Hue.Power, true) => Color.FromRgb(0xFF, 0xAD, 0x66), (Hue.Power, false) => Color.FromRgb(0xB5, 0x47, 0x08),
+        (Hue.Hardware, true) => Color.FromRgb(0xB6, 0x9C, 0xFF), (Hue.Hardware, false) => Color.FromRgb(0x6B, 0x4F, 0xC8),
+        (Hue.Graphics, true) => Color.FromRgb(0x5F, 0xD4, 0xB0), (Hue.Graphics, false) => Color.FromRgb(0x0E, 0x7A, 0x5F),
+        (Hue.Disk, true) => Color.FromRgb(0x7C, 0xC0, 0xFF), (Hue.Disk, false) => Color.FromRgb(0x0F, 0x5B, 0xAA),
+        (Hue.Driver, true) => Color.FromRgb(0xF5, 0xCF, 0x6E), (Hue.Driver, false) => Color.FromRgb(0x8A, 0x61, 0x00),
+        (Hue.Change, true) => Color.FromRgb(0x8C, 0xC4, 0xF5), (Hue.Change, false) => Color.FromRgb(0x0F, 0x5B, 0xAA),
+        _ => ((SolidColorBrush)Ink2).Color,
+    };
+
+    private Brush HueBrush(Hue h) => new SolidColorBrush(HueColor(h));
+
+    /// <summary>The colour as a faint fill behind its icon.</summary>
+    private Brush HueSoft(Hue h, byte alpha = 0)
+    {
+        var c = HueColor(h);
+        return new SolidColorBrush(Color.FromArgb(alpha > 0 ? alpha : (byte)(IsDark ? 0x2A : 0x1C), c.R, c.G, c.B));
+    }
+
+    private static string HueGlyph(Hue h) => h switch
+    {
+        Hue.Crash => "\uEA39", Hue.Power => "\uE7E8", Hue.Hardware => "\uE950", Hue.Graphics => "\uE7F4",
+        Hue.Disk => "\uEDA2", Hue.Driver => "\uEA86", Hue.Change => "\uE7C1", _ => "\uE946",
+    };
+
+    private static Hue HueOf(CauseKind k) => k switch
+    {
+        CauseKind.Hardware => Hue.Hardware, CauseKind.Driver => Hue.Driver, CauseKind.Power => Hue.Power,
+        CauseKind.Graphics => Hue.Graphics, _ => Hue.Disk,
+    };
+
+    private static Hue HueOf(CrashKind k) => k switch
+    {
+        CrashKind.BlueScreen => Hue.Crash, CrashKind.SuddenReset or CrashKind.PowerButton => Hue.Power,
+        CrashKind.HardwareError => Hue.Hardware, CrashKind.GpuReset => Hue.Graphics, CrashKind.DiskError => Hue.Disk, _ => Hue.Info,
+    };
+
+    /// <summary>What a reason is about, from its words (the reasons are plain sentences in either language).</summary>
+    private static Hue HueOf(string reason)
+    {
+        var s = reason.ToLowerInvariant();
+        bool Has(params string[] words) => words.Any(w => s.Contains(w, StringComparison.Ordinal));
+        if (Has("stop code", "durdurma kodu", "blue screen", "mavi ekran")) return Hue.Crash;
+        if (Has("whea", "pcie")) return Hue.Hardware;
+        if (Has(".sys", "driver", "sürücü")) return Hue.Driver;
+        if (Has("graphics", "ekran kartı", "gpu")) return Hue.Graphics;
+        if (Has("disk")) return Hue.Disk;
+        if (Has("whea", "hardware", "donanım", "memory", "bellek", "ram", "processor", "işlemci", "cpu", "pcie")) return Hue.Hardware;
+        if (Has("reset", "kapanma", "power", "güç")) return Hue.Power;
+        if (Has("update", "güncelleme", "install", "kurul", "change", "değişiklik")) return Hue.Change;
+        return Hue.Info;
+    }
+
     private static TextBlock Figure(string text, double size)
     {
         var t = new TextBlock { Text = text, FontFamily = Figures, FontSize = size };
@@ -111,7 +175,7 @@ public partial class MainWindow : Window
         CausesTitle.Text = Loc.T("Where the evidence points", "Kanıtlar nereyi gösteriyor");
         CausesNote.Text = Loc.T("The last 30 days' evidence, weighed. Not a probability.",
                                 "Son 30 günün kanıtı, tartılmış hali. Olasılık değil.");
-        ReadoutTitle.Text = Loc.T("Last 30 days", "Son 30 gün");
+        RecordTitle.Text = Loc.T("Record", "Kayıt");
         WhyTitle.Text = Loc.T("Why Lupa thinks so", "Lupa neden böyle düşünüyor");
         DemoText.Text = Loc.T("Example data — not your PC.", "Örnek veri — senin bilgisayarın değil.");
         DemoBack.Content = Loc.T("Back to my PC", "Bilgisayarıma dön");
@@ -201,7 +265,7 @@ public partial class MainWindow : Window
         PageEvents.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
         PageHardware.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
         PageChanges.Visibility = i == 3 ? Visibility.Visible : Visibility.Collapsed;
-        if (i == 0) DrawScope();
+        if (i == 0) DrawRecord();
     }
 
     // ---- data ----
@@ -232,11 +296,13 @@ public partial class MainWindow : Window
         _notes = notes;
         _verdict = Summary.Decide(sorted, now, snap.MemoryTests);
 
-        ShowVerdict(_verdict);
+        var split = Causes.Split(sorted, now, snap.MemoryTests);
+        ShowVerdict(_verdict, split);
         ShowAttempt();
-        ShowCauses(Causes.Split(sorted, now, snap.MemoryTests));
+        ShowCauses(split);
+        ShowFacts(sorted, now);
         ShowReadouts(sorted, now);
-        DrawScope();
+        DrawRecord();
         ShowReasons();
         ShowLists();
         ShowHardware(sorted, now, snap.MemoryTests);
@@ -252,7 +318,7 @@ public partial class MainWindow : Window
 
     // ---- summary: the verdict ----
 
-    private void ShowVerdict(Verdict v)
+    private void ShowVerdict(Verdict v, IReadOnlyList<CauseShare> split)
     {
         _tint = v.Level switch { VerdictLevel.Calm => Green, VerdictLevel.Warning => Amber, _ => Red };
         Headline.Text = v.Headline;
@@ -260,15 +326,67 @@ public partial class MainWindow : Window
         StepLabel.Text = v.Level == VerdictLevel.Calm ? Loc.T("Nothing to do", "Yapılacak bir şey yok") : Loc.T("First step", "İlk adım");
         Tried.Visibility = v.Level != VerdictLevel.Calm && !_demo ? Visibility.Visible : Visibility.Collapsed;
 
+        // The chip names the kind of trouble; the card takes its colour, faintly, so the page says at a glance what it is about.
+        CauseKind? top = v.Level == VerdictLevel.Calm || split.Count == 0 ? null : split[0].Kind;
+        Color chip = top is { } k ? HueColor(HueOf(k)) : ((SolidColorBrush)Green).Color;
+        KindGlyph.Text = top is { } k2 ? HueGlyph(HueOf(k2)) : "\uE73E";
+        KindText.Text = top switch
+        {
+            CauseKind.Driver => Loc.T("Driver problem", "Sürücü sorunu"),
+            CauseKind.Hardware => Loc.T("Hardware problem", "Donanım sorunu"),
+            CauseKind.Power => Loc.T("Power problem", "Güç sorunu"),
+            CauseKind.Graphics => Loc.T("Graphics problem", "Ekran kartı sorunu"),
+            CauseKind.Disk => Loc.T("Disk problem", "Disk sorunu"),
+            _ => v.Level == VerdictLevel.Calm ? Loc.T("All clear", "Her şey yolunda") : Loc.T("Worth a look", "Göz atmaya değer"),
+        };
+        KindText.Foreground = KindGlyph.Foreground = new SolidColorBrush(chip);
+        KindChip.Background = new SolidColorBrush(Color.FromArgb(IsDark ? (byte)0x22 : (byte)0x16, chip.R, chip.G, chip.B));
+        KindChip.BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, chip.R, chip.G, chip.B));
+        // The card glows faintly in the brand's blue (the icon's plate), the same for every verdict.
+        var brand = Color.FromRgb(0x2B, 0x86, 0xD8);
+        HeroGlow.Background = new LinearGradientBrush(
+            new GradientStopCollection
+            {
+                new(Color.FromArgb(IsDark ? (byte)0x33 : (byte)0x14, brand.R, brand.G, brand.B), 0),
+                new(Color.FromArgb(0, brand.R, brand.G, brand.B), 0.9),
+            }, new Point(0, 0), new Point(1, 1));
+
+        // The first step's own tool, one click away.
+        (string Label, string Target)? act = top switch
+        {
+            CauseKind.Driver or CauseKind.Graphics => (Loc.T("Open Device Manager", "Aygıt Yöneticisi'ni aç"), "devmgmt.msc"),
+            CauseKind.Hardware => (Loc.T("Test the memory", "Belleği test et"), "mdsched.exe"),
+            CauseKind.Disk => (Loc.T("Open Disk Management", "Disk Yönetimi'ni aç"), "diskmgmt.msc"),
+            CauseKind.Power => (Loc.T("Open power settings", "Güç ayarlarını aç"), "ms-settings:powersleep"),
+            _ => null,
+        };
+        VerdictAction.Visibility = act is null ? Visibility.Collapsed : Visibility.Visible;
+        if (act is { } x)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            content.Children.Add(new TextBlock { Text = "\uE8A7", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+            content.Children.Add(new TextBlock { Text = x.Label, VerticalAlignment = VerticalAlignment.Center });
+            VerdictAction.Content = content;
+            VerdictAction.Tag = x.Target;
+            AutomationProperties.SetName(VerdictAction, x.Label);
+        }
+
         int level = v.Confidence switch { Confidence.Strong => 3, Confidence.Moderate => 2, Confidence.Weak => 1, _ => 0 };
         EvidenceBar.Children.Clear();
         for (int i = 1; i <= 3; i++)
-            EvidenceBar.Children.Add(new Rectangle { Width = 24, Height = 4, RadiusX = 1, RadiusY = 1, Margin = new Thickness(0, 0, 4, 0), Fill = i <= level ? _tint : Track });
+            EvidenceBar.Children.Add(new Rectangle { Width = 24, Height = 6, RadiusX = 3, RadiusY = 3, Margin = new Thickness(0, 0, 4, 0), Fill = i <= level ? _tint : Track });
         EvidenceText.Text = v.Confidence is { } c
             ? $"{Summary.ConfidenceName(c)} · {Loc.T("last 30 days", "son 30 gün")}"
             : Loc.T("Based on the last 30 days", "Son 30 güne göre");
         EvidenceBar.Visibility = level > 0 ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(Headline, $"{v.Headline}. {EvidenceText.Text}");
+    }
+
+    private void OnVerdictAction(object sender, RoutedEventArgs args)
+    {
+        if (VerdictAction.Tag is not string target) return;
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Win32Exception e) { Log.Write($"{target} did not open: " + e.Message); }
     }
 
     private void ShowAttempt()
@@ -299,206 +417,220 @@ public partial class MainWindow : Window
             CausesList.Children.Add(new TextBlock { Text = Loc.T("Nothing on record to weigh.", "Değerlendirilecek bir kayıt yok."), Foreground = Ink2, FontSize = 14 });
             return;
         }
-        for (int i = 0; i < Math.Min(5, split.Count); i++)
+        for (int i = 0; i < Math.Min(4, split.Count); i++)
         {
             var s = split[i];
-            var g = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });
+            var hue = HueOf(s.Kind);
+            var g = new Grid { Margin = new Thickness(0, 0, 0, 16), Opacity = i == 0 ? 1 : 0.7 };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
             g.ColumnDefinitions.Add(new ColumnDefinition());
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
-            var name = new TextBlock { Text = Causes.Name(s.Kind), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Foreground = i == 0 ? Ink : Ink2 };
-            var track = new Grid { Height = 6, VerticalAlignment = VerticalAlignment.Center };
-            track.Children.Add(new Rectangle { Fill = Track, RadiusX = 1, RadiusY = 1, Opacity = 0.5 });
-            var fill = new Rectangle { Fill = i == 0 ? Accent : Ink3, RadiusX = 1, RadiusY = 1, HorizontalAlignment = HorizontalAlignment.Left };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
+            g.Children.Add(IconTile(hue, 28, 8, 14));
+            var mid = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            mid.Children.Add(new TextBlock { Text = Causes.Name(s.Kind), FontSize = 14, Foreground = Ink, Margin = new Thickness(0, 0, 0, 6) });
+            var track = new Grid { Height = 8 };
+            track.Children.Add(new Rectangle { Fill = Track, RadiusX = 4, RadiusY = 4, Opacity = 0.35 });
+            var fill = new Rectangle { Fill = HueBrush(hue), RadiusX = 4, RadiusY = 4, HorizontalAlignment = HorizontalAlignment.Left };
             track.Children.Add(fill);
-            track.SizeChanged += (_, e) => fill.Width = Math.Max(3, e.NewSize.Width * s.Share);
-            var pct = Figure($"{s.Share * 100:0}%", 14);
-            pct.HorizontalAlignment = HorizontalAlignment.Right; pct.VerticalAlignment = VerticalAlignment.Center; pct.Foreground = i == 0 ? Ink : Ink2;
-            Grid.SetColumn(track, 1); Grid.SetColumn(pct, 2);
-            g.Children.Add(name); g.Children.Add(track); g.Children.Add(pct);
+            track.SizeChanged += (_, e) => fill.Width = Math.Max(8, e.NewSize.Width * s.Share);
+            mid.Children.Add(track);
+            Grid.SetColumn(mid, 1);
+            var pct = Figure($"{s.Share * 100:0}%", 16);
+            pct.FontWeight = FontWeights.SemiBold; pct.HorizontalAlignment = HorizontalAlignment.Right; pct.VerticalAlignment = VerticalAlignment.Bottom;
+            Grid.SetColumn(pct, 2);
+            g.Children.Add(mid); g.Children.Add(pct);
             if (_technical) g.ToolTip = Loc.T($"{s.Signals} signal(s)", $"{s.Signals} işaret");
             AutomationProperties.SetName(g, $"{Causes.Name(s.Kind)} {s.Share * 100:0}%");
             CausesList.Children.Add(g);
         }
     }
 
-    /// <summary>The last 30 days in one line of figures; each marker has the colour of its mark on the scope.</summary>
+    /// <summary>A rounded square in a kind's faint colour with its icon: the figures, the evidence and the reasons all use it.</summary>
+    private Border IconTile(Hue hue, double size, double radius, double glyph, bool muted = false) => new()
+    {
+        Width = size, Height = size, CornerRadius = new CornerRadius(radius), VerticalAlignment = VerticalAlignment.Center,
+        Background = muted ? R("SubtleFillColorSecondaryBrush", Colors.Transparent) : HueSoft(hue),
+        Child = new TextBlock
+        {
+            Text = HueGlyph(hue), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = glyph,
+            Foreground = muted ? Ink3 : HueBrush(hue), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        },
+    };
+
+    /// <summary>Two plain facts under the evidence: when the last stop was, and the stop code if one keeps coming back.</summary>
+    private void ShowFacts(IReadOnlyList<CrashEvent> events, DateTime now)
+    {
+        Facts.Children.Clear();
+        Border Tile(string label, string value, string sub, bool mono = false)
+        {
+            var p = new StackPanel();
+            p.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Ink3 });
+            var v = new TextBlock { Text = value, FontSize = mono ? 14 : 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis };
+            if (mono) v.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+            p.Children.Add(v);
+            p.Children.Add(new TextBlock { Text = sub, FontSize = 12, Foreground = Ink3, TextTrimming = TextTrimming.CharacterEllipsis });
+            return new Border { Child = p, Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(4, 0, 4, 0), CornerRadius = new CornerRadius(8),
+                                Background = R("SubtleFillColorSecondaryBrush", Colors.Transparent) };
+        }
+        string Ago(DateTime t)
+        {
+            int d = (DateTime.Today - t.Date).Days;
+            return d switch { 0 => Loc.T("Today", "Bugün"), 1 => Loc.T("Yesterday", "Dün"), _ => Loc.T($"{d} days ago", $"{d} gün önce") };
+        }
+        var last = events.FirstOrDefault(e => e.IsStop);
+        Facts.Children.Add(last is null
+            ? Tile(Loc.T("Last stop", "Son kapanma"), Loc.T("None", "Yok"), Loc.T("nothing on record", "kayıtta yok"))
+            : Tile(Loc.T("Last stop", "Son kapanma"), Ago(last.Time), $"{last.Time:d MMM, HH:mm} · {Loc.KindName(last.Kind)}"));
+
+        var codes = events.Where(e => e.Kind == CrashKind.BlueScreen && e.BugCheckCode is not null && e.Time >= now.AddDays(-Summary.RecentDays))
+                          .GroupBy(e => e.CodeText).OrderByDescending(g => g.Count()).ToList();
+        if (codes.Count > 0)
+        {
+            int all = codes.Sum(g => g.Count());
+            string sub = codes.Count == 1
+                ? Loc.T(all == 1 ? "once" : $"{all} times, always the same", all == 1 ? "1 kez" : $"{all} kez, hep aynı")
+                : Loc.T($"{codes[0].Count()} of {all} blue screens", $"{all} mavi ekranın {codes[0].Count()}'i");
+            Facts.Children.Add(Tile(Loc.T("Stop code", "Durdurma kodu"), codes[0].Key, sub, mono: true));
+        }
+        else
+        {
+            int days = (int)(DateTime.Today - _historyStart.Date).TotalDays + 1;
+            Facts.Children.Add(Tile(Loc.T("On record", "Kayıt"), Loc.T($"{days} days", $"{days} gün"), Loc.T($"from {_historyStart:d MMM yyyy}", $"{_historyStart:d MMM yyyy} başlangıç")));
+        }
+    }
+
+    /// <summary>The last 30 days in figures, one cell per kind, in the kind's colour; zeros step back.</summary>
     private void ShowReadouts(IReadOnlyList<CrashEvent> events, DateTime now)
     {
         var recent = events.Where(e => e.Time >= now.AddDays(-Summary.RecentDays)).ToList();
         Readouts.Children.Clear();
         var items = new[]
         {
-            (CrashKind.BlueScreen, Loc.T("blue screens", "mavi ekran"), Red),
-            (CrashKind.SuddenReset, Loc.T("sudden resets", "ani kapanma"), Amber),
-            (CrashKind.PowerButton, Loc.T("forced power-offs", "zorla kapatma"), Amber),
-            (CrashKind.HardwareError, Loc.T("hardware errors", "donanım hatası"), Red),
-            (CrashKind.GpuReset, Loc.T("graphics resets", "ekran kartı sıfırlama"), Ink3),
-            (CrashKind.DiskError, Loc.T("disk errors", "disk hatası"), Ink3),
+            (CrashKind.BlueScreen, Loc.T("blue screens", "mavi ekran")),
+            (CrashKind.SuddenReset, Loc.T("sudden resets", "ani kapanma")),
+            (CrashKind.PowerButton, Loc.T("forced power-offs", "zorla kapatma")),
+            (CrashKind.HardwareError, Loc.T("hardware errors", "donanım hatası")),
+            (CrashKind.GpuReset, Loc.T("graphics resets", "ekran kartı sıfırlama")),
+            (CrashKind.DiskError, Loc.T("disk errors", "disk hatası")),
         };
-        foreach (var (kind, label, tint) in items)
+        foreach (var (kind, label) in items)
         {
             int n = recent.Count(e => e.Kind == kind);
-            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 32, 4) };
-            item.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = n > 0 ? tint : Brushes.Transparent, Stroke = n > 0 ? null : HairBrush, StrokeThickness = 1,
-                                            Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
-            var figure = Figure(n.ToString(), 20);
-            figure.FontWeight = FontWeights.SemiBold; figure.Foreground = n > 0 ? Ink : Ink3; figure.VerticalAlignment = VerticalAlignment.Center;
-            item.Children.Add(figure);
-            item.Children.Add(new TextBlock { Text = label, FontSize = 14, Foreground = Ink2, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            AutomationProperties.SetName(item, $"{label}: {n}");
-            Readouts.Children.Add(item);
+            var cell = new StackPanel { Orientation = Orientation.Horizontal };
+            cell.Children.Add(IconTile(HueOf(kind), 40, 10, 18, muted: n == 0));
+            var text = new StackPanel { Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var figure = Figure(n.ToString(), 28);
+            figure.FontWeight = FontWeights.SemiBold; figure.LineHeight = 32; figure.Foreground = n > 0 ? Ink : Ink3;
+            text.Children.Add(figure);
+            text.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = n > 0 ? Ink2 : Ink3, TextTrimming = TextTrimming.CharacterEllipsis });
+            cell.Children.Add(text);
+            var box = new Border { Child = cell, Padding = new Thickness(20, 16, 12, 16), BorderBrush = HairBrush };
+            AutomationProperties.SetName(box, $"{label}: {n}");
+            Readouts.Children.Add(box);
         }
+        FrameReadouts();
+    }
+
+    /// <summary>Hairlines between the figure cells, for six in a row or two rows of three.</summary>
+    private void FrameReadouts()
+    {
+        int cols = Readouts.Columns;
+        for (int i = 0; i < Readouts.Children.Count; i++)
+            if (Readouts.Children[i] is Border b) b.BorderThickness = new Thickness(i % cols == 0 ? 0 : 1, i >= cols ? 1 : 0, 0, 0);
     }
 
     private static string StopsWord(int n) => Loc.T(n == 1 ? "1 stop" : $"{n} stops", $"{n} kapanma");
 
-    private void OnScopeSize(object sender, SizeChangedEventArgs e)
+    private void OnRecordSize(object sender, SizeChangedEventArgs e)
     {
-        bool wider = Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5;
-        bool taller = sender == VerdictBlock && Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 0.5;
-        if (wider || taller) DrawScope();
+        if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5) DrawRecord();
     }
 
-    /// <summary>The colour of an event's mark: red for a blue screen or fatal hardware error, amber for a reset, muted for a warning.</summary>
-    private Brush MarkTint(CrashEvent e) => e.Kind switch
-    {
-        CrashKind.BlueScreen => Red,
-        CrashKind.HardwareError when e.IsStop => Red,
-        CrashKind.SuddenReset or CrashKind.PowerButton => Amber,
-        _ => Ink3,
-    };
-
     /// <summary>
-    /// The scope: every day on record as a thin line (a stop rises from it, a warning sits under it), and a loupe over the
-    /// last 30 days, drawing them magnified. Thin focus lines tie the 30 days on the line to the loupe. This is the page's
-    /// one picture, and it is the data itself: Lupa looks closely at the recent past.
+    /// The record: one slot per day since the records begin, a bar for each stop in its kind's colour (stacked when a day
+    /// has more than one), a dot under the line for a warning. The last 30 days, which the verdict is about, sit in a band.
     /// </summary>
-    private void DrawScope()
+    private void DrawRecord()
     {
-        Scope.Children.Clear();
-        double w = ScopeHost.ActualWidth;
+        Record.Children.Clear();
+        RecordKey.Children.Clear();
+        double w = Record.ActualWidth;
         if (w <= 0 || _current is null) return;
 
         var today = DateTime.Today;
-        var start = _historyStart.Date < today.AddDays(-29) ? _historyStart.Date : today.AddDays(-29);
+        var start = _historyStart.Date < today.AddDays(-59) ? _historyStart.Date : today.AddDays(-59);
         int total = (int)(today - start).TotalDays + 1;
-        // The loupe on the right, the verdict beside it; on a narrow column the loupe gives way and the verdict takes the row.
-        bool loupe = w >= 560;
-        double D = loupe ? Math.Clamp(w * 0.24, 160, 216) : 0, rad = D / 2;
-        double cx = w - rad - 2, cy = rad + 4;
-        double verdictWidth = loupe ? w - D - 48 : w;
-        if (double.IsNaN(VerdictBlock.Width) || Math.Abs(VerdictBlock.Width - verdictWidth) > 0.5) VerdictBlock.Width = verdictWidth;
-        double baseY = Math.Max(loupe ? D + 48 : 0, VerdictBlock.ActualHeight + 48);
-        Scope.Width = w;
-        Scope.Height = baseY + 56;
-        double X(DateTime day) => (day - start).TotalDays / total * w;
-
+        double slot = w / total, baseY = 84, barH = 30;
+        double X(DateTime day) => (day - start).TotalDays * slot;
         var byDay = _shown.GroupBy(e => e.Time.Date).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Time).ToList());
         var focusFrom = today.AddDays(-29);
+        void Add(UIElement el, double left, double top) { Canvas.SetLeft(el, left); Canvas.SetTop(el, top); Record.Children.Add(el); }
 
-        Line Hair(double x1, double y1, double x2, double y2, Brush b, double t = 1) =>
-            new() { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = b, StrokeThickness = t, SnapsToDevicePixels = true };
-        void Add(UIElement el, double left = double.NaN, double top = double.NaN)
-        {
-            if (!double.IsNaN(left)) Canvas.SetLeft(el, left);
-            if (!double.IsNaN(top)) Canvas.SetTop(el, top);
-            Scope.Children.Add(el);
-        }
+        // The band over the last 30 days.
+        var link = R("AccentTextFillColorPrimaryBrush", Colors.SteelBlue);
+        var lc = ((SolidColorBrush)link).Color;
+        double bx = X(focusFrom);
+        Add(new Rectangle { Width = w - bx, Height = baseY + 8, RadiusX = 8, RadiusY = 8, Fill = new SolidColorBrush(Color.FromArgb(0x12, lc.R, lc.G, lc.B)),
+                            Stroke = new SolidColorBrush(Color.FromArgb(0x55, lc.R, lc.G, lc.B)), StrokeDashArray = [3, 3], StrokeThickness = 1 }, bx, 0);
+        int stops30 = _shown.Count(e => e.IsStop && e.Time.Date >= focusFrom);
+        Add(new TextBlock { Text = $"{Loc.T("Last 30 days", "Son 30 gün")} · {StopsWord(stops30)}", FontSize = 12, Foreground = link }, bx + 10, 6);
 
-        // The record: one line, the 30 days in focus drawn heavier.
-        Add(Hair(0, baseY, w, baseY, HairBrush));
-        Add(Hair(X(focusFrom), baseY, w, baseY, Accent, 2));
+        double bw = Math.Clamp(slot - 2, 2, 12);
+        var tick = new SolidColorBrush(Color.FromArgb(0x30, ((SolidColorBrush)Ink3).Color.R, ((SolidColorBrush)Ink3).Color.G, ((SolidColorBrush)Ink3).Color.B));
+        var seen = new HashSet<Hue>();
+        bool warned = false;
         for (var day = start; day <= today; day = day.AddDays(1))
         {
+            double cx = X(day) + slot / 2;
+            if (slot >= 4) Add(new Rectangle { Width = Math.Max(1, slot - 2), Height = 3, RadiusX = 1, RadiusY = 1, Fill = tick }, cx - Math.Max(1, slot - 2) / 2, baseY);
             if (!byDay.TryGetValue(day, out var list)) continue;
-            double x = X(day) + w / total / 2;
-            var stops = list.Where(e => e.IsStop).ToList();
-            if (stops.Count > 0)
-                Add(Hair(x, baseY - 1, x, baseY - Math.Min(32, 10 + 6 * (stops.Count - 1)), MarkTint(stops[^1]), 2));
-            else
-                Add(new Ellipse { Width = 3, Height = 3, Fill = Ink3 }, x - 1.5, baseY + 5);
+            double y = baseY - 3;
+            foreach (var e in list.Where(e => e.IsStop).Take(2))
+            {
+                var hue = HueOf(e.Kind);
+                seen.Add(hue);
+                y -= barH;
+                Add(new Rectangle { Width = bw, Height = barH, RadiusX = 2, RadiusY = 2, Fill = HueBrush(hue), ToolTip = $"{e.Time:d MMM HH:mm} · {Loc.KindName(e.Kind)}" }, cx - bw / 2, y);
+                y -= 3;
+            }
+            if (list.Any(e => !e.IsStop))
+            {
+                warned = true;
+                var hue = HueOf(list.First(e => !e.IsStop).Kind);
+                Add(new Ellipse { Width = 5, Height = 5, Fill = hue == Hue.Info ? Ink3 : HueBrush(hue), ToolTip = string.Join("\n", list.Where(e => !e.IsStop).Select(e => $"{e.Time:d MMM HH:mm} · {Loc.KindName(e.Kind)}")) },
+                    cx - 2.5, baseY + 8);
+            }
         }
 
-        // Months under the line, never crowding each other or the loupe's caption.
+        // Months under the line.
         double lastX = -999;
         for (var m = new DateTime(start.Year, start.Month, 1).AddMonths(1); m <= today; m = m.AddMonths(1))
         {
             double x = X(m);
-            if (x - lastX < 48 || x > w - 40) continue;
-            Add(Hair(x, baseY, x, baseY + 4, HairBrush));
-            Add(new TextBlock { Text = m.ToString("MMM"), FontSize = 12, Foreground = Ink3 }, x + 4, baseY + 8);
+            if (x - lastX < 48 || x > w - 48) continue;
+            Add(new TextBlock { Text = m.ToString("MMM"), FontSize = 12, Foreground = Ink3 }, x, baseY + 16);
             lastX = x;
         }
-        Add(new TextBlock { Text = Loc.T($"Everything on record, from {_historyStart:d MMMM yyyy}", $"Tüm kayıt, {_historyStart:d MMMM yyyy} tarihinden bugüne"), FontSize = 12, Foreground = Ink2 }, 0, baseY - 24);
-        var key = new StackPanel { Orientation = Orientation.Horizontal };
-        void KeyItem(UIElement mark, string text)
+        var todayLabel = new TextBlock { Text = Loc.T("Today", "Bugün"), FontSize = 12, Foreground = Ink3 };
+        todayLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Add(todayLabel, w - todayLabel.DesiredSize.Width, baseY + 16);
+
+        RecordNote.Text = Loc.T($"From {_historyStart:d MMMM yyyy} to today · one slot per day", $"{_historyStart:d MMMM yyyy} tarihinden bugüne · her sıra bir gün");
+        void Key(Hue hue, string text, bool dot = false)
         {
-            key.Children.Add(mark);
-            key.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = Ink3, Margin = new Thickness(8, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center });
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 2, 0, 2) };
+            item.Children.Add(dot ? new Ellipse { Width = 6, Height = 6, Fill = Ink3, VerticalAlignment = VerticalAlignment.Center }
+                                  : new Rectangle { Width = 10, Height = 10, RadiusX = 3, RadiusY = 3, Fill = HueBrush(hue), VerticalAlignment = VerticalAlignment.Center });
+            item.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = Ink2, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            RecordKey.Children.Add(item);
         }
-        KeyItem(new Rectangle { Width = 2, Height = 12, Fill = Red, VerticalAlignment = VerticalAlignment.Center }, Loc.T("blue screen", "mavi ekran"));
-        KeyItem(new Rectangle { Width = 2, Height = 12, Fill = Amber, VerticalAlignment = VerticalAlignment.Center }, Loc.T("sudden reset or power-off", "ani kapanma ya da zorla kapatma"));
-        KeyItem(new Ellipse { Width = 4, Height = 4, Fill = Ink3, VerticalAlignment = VerticalAlignment.Center }, Loc.T("warning: the PC kept running", "uyarı: bilgisayar çalışmaya devam etti"));
-        Add(key, 0, baseY + 32);
+        if (seen.Contains(Hue.Crash) || seen.Count == 0) Key(Hue.Crash, Loc.T("Blue screen", "Mavi ekran"));
+        if (seen.Contains(Hue.Power)) Key(Hue.Power, Loc.T("Sudden stop", "Ani kapanma"));
+        if (seen.Contains(Hue.Hardware)) Key(Hue.Hardware, Loc.T("Hardware error", "Donanım hatası"));
+        if (warned) Key(Hue.Info, Loc.T("Warning: the PC kept running", "Uyarı: bilgisayar çalışmaya devam etti"), dot: true);
 
-        if (!loupe) return;
-
-        // Focus lines from the 30 days on the line to the loupe.
-        double a = 50 * Math.PI / 180;
-        Add(Hair(X(focusFrom), baseY, cx - rad * Math.Cos(a), cy + rad * Math.Sin(a), Ink3));
-        Add(Hair(w, baseY, cx + rad * Math.Cos(a), cy + rad * Math.Sin(a), Ink3));
-
-        // The loupe: glass, the 30 days magnified inside, a graduated ring.
-        var glassTint = ((SolidColorBrush)Accent).Color;
-        Add(new Ellipse { Width = D, Height = D, Fill = R("LayerFillColorDefaultBrush", Colors.Transparent) }, cx - rad, cy - rad);
-        Add(new Ellipse { Width = D, Height = D, Fill = new SolidColorBrush(Color.FromArgb(0x12, glassTint.R, glassTint.G, glassTint.B)) }, cx - rad, cy - rad);
-        var inside = new Canvas { Width = D, Height = D, Clip = new EllipseGeometry(new Point(rad, rad), rad - 3, rad - 3) };
-        Canvas.SetLeft(inside, cx - rad); Canvas.SetTop(inside, cy - rad);
-        double ly = rad + rad * 0.30, pad = 24, slot = (D - 2 * pad) / 30;
-        inside.Children.Add(Hair(0, ly, D, ly, HairBrush));
-        inside.Children.Add(Hair(rad, 0, rad, D, new SolidColorBrush(Color.FromArgb(0x10, glassTint.R, glassTint.G, glassTint.B))));
-        for (int i = 0; i < 30; i++)
-        {
-            var day = focusFrom.AddDays(i);
-            double x = pad + slot * (i + 0.5);
-            inside.Children.Add(Hair(x, ly, x, ly + (day.DayOfWeek == DayOfWeek.Monday ? 5 : 2), HairBrush));
-            if (!byDay.TryGetValue(day, out var list)) continue;
-            int k = 0;
-            foreach (var e in list.Where(e => e.IsStop))
-            {
-                double bw = Math.Max(3, slot - 2), bh = 16;
-                var mark = new Rectangle { Width = bw, Height = bh, RadiusX = 1, RadiusY = 1, Fill = MarkTint(e), ToolTip = $"{e.Time:d MMM HH:mm} · {Loc.KindName(e.Kind)}" };
-                Canvas.SetLeft(mark, x - bw / 2); Canvas.SetTop(mark, ly - 2 - bh - k * (bh + 2));
-                inside.Children.Add(mark);
-                k++;
-            }
-            if (list.Any(e => !e.IsStop))
-            {
-                var warn = new Ellipse { Width = 4, Height = 4, Stroke = Ink3, StrokeThickness = 1 };
-                Canvas.SetLeft(warn, x - 2); Canvas.SetTop(warn, ly + 8);
-                inside.Children.Add(warn);
-            }
-        }
-        Scope.Children.Add(inside);
-        for (int i = 0; i < 48; i++)
-        {
-            double t = i * 7.5 * Math.PI / 180, r2 = rad - (i % 6 == 0 ? 9 : 5);
-            Add(Hair(cx + Math.Cos(t) * (rad - 2), cy + Math.Sin(t) * (rad - 2), cx + Math.Cos(t) * r2, cy + Math.Sin(t) * r2, i % 6 == 0 ? Ink3 : HairBrush));
-        }
-        Add(new Ellipse { Width = D, Height = D, Stroke = Accent, StrokeThickness = 3 }, cx - rad, cy - rad);
-        // What the loupe shows, in two short lines inside the glass.
-        var caption = new StackPanel();
-        var count = new TextBlock { Text = StopsWord(_shown.Count(e => e.IsStop && e.Time.Date >= focusFrom)), FontSize = 14, FontWeight = FontWeights.SemiBold,
-                                    Foreground = Ink, HorizontalAlignment = HorizontalAlignment.Center };
-        caption.Children.Add(count);
-        caption.Children.Add(new TextBlock { Text = Loc.T("last 30 days", "son 30 gün"), FontSize = 12, Foreground = Ink3, HorizontalAlignment = HorizontalAlignment.Center });
-        caption.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Add(caption, cx - caption.DesiredSize.Width / 2, cy + rad * 0.40);
-
-        int stops30 = _shown.Count(e => e.IsStop && e.Time.Date >= focusFrom);
-        AutomationProperties.SetName(Scope, Loc.T($"Records from {_historyStart:d MMMM yyyy}; {stops30} stops in the last 30 days.",
-                                                  $"Kayıt başlangıcı {_historyStart:d MMMM yyyy}; son 30 günde {stops30} kapanma."));
+        AutomationProperties.SetName(Record, Loc.T($"Records from {_historyStart:d MMMM yyyy}; {stops30} stops in the last 30 days.",
+                                                   $"Kayıt başlangıcı {_historyStart:d MMMM yyyy}; son 30 günde {stops30} kapanma."));
     }
 
     private void ShowReasons()
@@ -506,7 +638,11 @@ public partial class MainWindow : Window
         bool all = _technical || _allReasons || _notes.Count <= 3;
         var notes = _notes.Skip(1).ToList();
         all = all || notes.Count <= 3;
-        Reasons.ItemsSource = (all ? notes : notes.Take(3)).Select(Reason.Of).ToList();
+        Reasons.ItemsSource = (all ? notes : notes.Take(3)).Select(n =>
+        {
+            var hue = HueOf(n);
+            return Reason.Of(n) with { Glyph = HueGlyph(hue), Tint = HueBrush(hue), Soft = HueSoft(hue) };
+        }).ToList();
         MoreReasons.Visibility = _technical || notes.Count <= 3 ? Visibility.Collapsed : Visibility.Visible;
         MoreReasons.Content = _allReasons ? Loc.T("Show fewer", "Daha az göster") : Loc.T($"All reasons ({notes.Count})", $"Tüm gerekçeler ({notes.Count})");
     }
@@ -935,8 +1071,8 @@ public partial class MainWindow : Window
     // ---- brand ----
 
     /// <summary>
-    /// The interface takes its colours from the icon: controls use the loupe's ivory on dark and the plate's deep
-    /// petrol on light, and links use the plate's teal. The amber of the crack stays in the icon, because amber
+    /// The interface takes its colours from the icon: controls use the wolf's ivory on dark and the plate's deep
+    /// blue on light, and links use the plate's blue. The amber of the loupe stays in the icon, because amber
     /// already means "warning" in the lists, and red keeps meaning "crash". Light or dark itself follows Windows.
     /// </summary>
     private void ApplyBrand()
@@ -946,19 +1082,19 @@ public partial class MainWindow : Window
         void Set(string key, uint argb) => Resources[key] = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
         if (dark)
         {
-            Set("AccentFillColorDefaultBrush", 0xFFEFE9DD);   // the loupe's ivory
+            Set("AccentFillColorDefaultBrush", 0xFFEFE9DD);   // the wolf's ivory
             Set("AccentFillColorSecondaryBrush", 0xFFF6F1E7);
             Set("AccentFillColorTertiaryBrush", 0xFFDDD6C8);
-            Set("AccentTextFillColorPrimaryBrush", 0xFF8ED2C7); // the plate's teal, lifted for dark
-            Set("TextOnAccentFillColorPrimaryBrush", 0xFF0D3034); // deep petrol on ivory
+            Set("AccentTextFillColorPrimaryBrush", 0xFF8CC4F5); // the plate's blue, lifted for dark
+            Set("TextOnAccentFillColorPrimaryBrush", 0xFF0C2D5C); // deep blue on ivory
         }
         else
         {
-            Set("AccentFillColorDefaultBrush", 0xFF1D5A5B);   // the plate's deep petrol
-            Set("AccentFillColorSecondaryBrush", 0xFF256868);
-            Set("AccentFillColorTertiaryBrush", 0xFF2F7575);
-            Set("AccentTextFillColorPrimaryBrush", 0xFF16605E); // petrol, dark enough for text on white
-            Set("TextOnAccentFillColorPrimaryBrush", 0xFFF6F1E7); // ivory on petrol
+            Set("AccentFillColorDefaultBrush", 0xFF1555A0);   // the plate's deep blue
+            Set("AccentFillColorSecondaryBrush", 0xFF1D62B0);
+            Set("AccentFillColorTertiaryBrush", 0xFF2A6EBB);
+            Set("AccentTextFillColorPrimaryBrush", 0xFF0F5BAA); // blue, dark enough for text on white
+            Set("TextOnAccentFillColorPrimaryBrush", 0xFFF6F1E7); // ivory on blue
         }
     }
 
@@ -1200,13 +1336,15 @@ public partial class MainWindow : Window
         }
         double content = w - (collapse ? 64 : 232) - 64;
 
-        // The finding and the evidence split sit side by side, or one under the other when the column is narrow.
-        bool stack = content < 760;
-        FindingGap.Width = new GridLength(stack ? 0 : 48);
-        FindingRight.Width = stack ? new GridLength(0) : new GridLength(7, GridUnitType.Star);
-        Grid.SetRow(WhyBox, stack ? 1 : 0);
-        Grid.SetColumn(WhyBox, stack ? 0 : 2);
-        WhyBox.Margin = new Thickness(0, stack ? 32 : 0, 0, 0);
+        // The finding and its evidence sit side by side, or one under the other when the column is narrow.
+        bool stack = content < 880;
+        HeroRight.Width = stack ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+        Grid.SetRow(HeroSide, stack ? 1 : 0);
+        Grid.SetColumn(HeroSide, stack ? 0 : 1);
+        HeroSide.BorderThickness = stack ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
+        HeroGlow.CornerRadius = stack ? new CornerRadius(11, 11, 0, 0) : new CornerRadius(11, 0, 0, 11);
+        int cols = content < 760 ? 3 : 6;
+        if (Readouts.Columns != cols) { Readouts.Columns = cols; FrameReadouts(); }
 
         bool narrow = content < 820;
         if (narrow != _narrowEvents)

@@ -34,6 +34,12 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="24,16" />
         </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+        </Style>
         <Style x:Key="PanelTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -369,7 +375,7 @@
             <Grid>
                 <!-- ===== Summary ===== -->
                 <ScrollViewer x:Name="PageSummary" VerticalScrollBarVisibility="Auto" Focusable="False">
-                    <StackPanel Margin="32,24,32,48" MaxWidth="1200">
+                    <StackPanel Margin="32,24,32,48" MaxWidth="1280">
                         <Border x:Name="UpdateBanner" Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                                 BorderThickness="1" CornerRadius="8" Padding="16,8" Margin="0,0,0,16" Visibility="Collapsed">
                             <DockPanel>
@@ -385,69 +391,117 @@
                             </DockPanel>
                         </Border>
 
-                        <!-- The scope: the verdict, the loupe over the last 30 days (drawn magnified) and, under both, the whole record
-                             as one line. The canvas draws behind the verdict and sizes itself to it. -->
-                        <Grid x:Name="ScopeHost" Margin="0,8,0,0" SizeChanged="OnScopeSize">
-                            <Canvas x:Name="Scope" ClipToBounds="False" VerticalAlignment="Top" HorizontalAlignment="Left" />
-                            <StackPanel x:Name="VerdictBlock" VerticalAlignment="Top" HorizontalAlignment="Left" SizeChanged="OnScopeSize">
-                                <TextBlock x:Name="Headline" FontFamily="{StaticResource Display}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="36" />
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <StackPanel x:Name="EvidenceBar" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                    <TextBlock x:Name="EvidenceText" FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <TextBlock x:Name="StepLabel" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Margin="0,24,0,4" />
-                                <TextBlock x:Name="FirstStep" FontSize="16" TextWrapping="Wrap" LineHeight="24" />
-                                <WrapPanel Margin="0,16,0,0">
-                                    <Button x:Name="Tried" Style="{StaticResource Primary}" Click="OnTried" Margin="0,0,8,8" />
-                                    <Button x:Name="ExportButton" Style="{StaticResource Secondary}" Click="OnExport" Margin="0,0,0,8" />
-                                </WrapPanel>
-                                <TextBlock x:Name="AttemptText" TextWrapping="Wrap" FontSize="14" LineHeight="20" Margin="0,8,0,0"
-                                           Visibility="Collapsed" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                        </Grid>
-
-                        <!-- The last 30 days in figures; the markers are the scope's legend. -->
-                        <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1" Margin="0,24,0,0" Padding="0,16">
-                            <DockPanel>
-                                <TextBlock x:Name="ReadoutTitle" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Margin="0,0,24,0" Width="88" TextWrapping="Wrap" />
-                                <WrapPanel x:Name="Readouts" VerticalAlignment="Center" />
-                            </DockPanel>
+                        <!-- The finding: what happened and what to do, beside the evidence behind it. One tinted card leads the page. -->
+                        <Border x:Name="HeroCard" Style="{StaticResource Card}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition x:Name="HeroLeft" Width="3*" />
+                                    <ColumnDefinition x:Name="HeroRight" Width="2*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Border x:Name="HeroGlow" CornerRadius="11,0,0,11" Padding="32,28">
+                                    <StackPanel>
+                                        <Border x:Name="KindChip" HorizontalAlignment="Left" CornerRadius="14" Padding="12,4" BorderThickness="1">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock x:Name="KindGlyph" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,8,0" />
+                                                <TextBlock x:Name="KindText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock x:Name="Headline" FontFamily="{StaticResource Display}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="36" Margin="0,16,0,0" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <StackPanel x:Name="EvidenceBar" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock x:Name="EvidenceText" FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Border Margin="0,24,0,0" CornerRadius="8" Padding="16" Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="28" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Width="28" Height="28" CornerRadius="14" VerticalAlignment="Top" Background="{DynamicResource AccentFillColorDefaultBrush}">
+                                                    <TextBlock x:Name="StepNumber" Text="1" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                                                    <TextBlock x:Name="StepLabel" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Margin="0,0,0,4" />
+                                                    <TextBlock x:Name="FirstStep" FontSize="16" TextWrapping="Wrap" LineHeight="24" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                        <WrapPanel Margin="0,16,0,0">
+                                            <Button x:Name="VerdictAction" Style="{StaticResource Primary}" Click="OnVerdictAction" Margin="0,0,8,8" />
+                                            <Button x:Name="Tried" Style="{StaticResource Secondary}" Click="OnTried" Margin="0,0,8,8" />
+                                            <Button x:Name="ExportButton" Style="{StaticResource Secondary}" Click="OnExport" Margin="0,0,0,8" />
+                                        </WrapPanel>
+                                        <TextBlock x:Name="AttemptText" TextWrapping="Wrap" FontSize="14" LineHeight="20" Margin="0,8,0,0"
+                                                   Visibility="Collapsed" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="HeroSide" Grid.Column="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" Padding="28">
+                                    <DockPanel>
+                                        <UniformGrid x:Name="Facts" DockPanel.Dock="Bottom" Columns="2" Margin="-4,24,-4,0" />
+                                        <StackPanel>
+                                            <TextBlock x:Name="CausesTitle" FontSize="16" FontWeight="SemiBold" />
+                                            <TextBlock x:Name="CausesNote" FontSize="12" LineHeight="16" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" Margin="0,4,0,20" />
+                                            <StackPanel x:Name="CausesList" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </Grid>
                         </Border>
 
-                        <!-- Where the evidence points | why Lupa thinks so. -->
-                        <Grid x:Name="Finding" Margin="0,32,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition x:Name="FindingLeft" Width="4*" />
-                                <ColumnDefinition x:Name="FindingGap" Width="48" />
-                                <ColumnDefinition x:Name="FindingRight" Width="7*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <StackPanel x:Name="CausesBox">
-                                <TextBlock x:Name="CausesTitle" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                <TextBlock x:Name="CausesNote" FontSize="12" LineHeight="16" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16" />
-                                <StackPanel x:Name="CausesList" />
+                        <!-- The record: every day as a bar, coloured by what happened; the last 30 days in a band. -->
+                        <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="24,20,24,12">
+                            <StackPanel>
+                                <DockPanel>
+                                    <WrapPanel x:Name="RecordKey" DockPanel.Dock="Right" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="RecordTitle" DockPanel.Dock="Left" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="RecordNote" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Margin="12,1,16,0" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                                <Canvas x:Name="Record" Height="116" Margin="0,16,0,0" ClipToBounds="True" SizeChanged="OnRecordSize" />
                             </StackPanel>
-                            <StackPanel x:Name="WhyBox" Grid.Column="2">
-                                <TextBlock x:Name="WhyTitle" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,4" />
-                                <ItemsControl x:Name="Reasons">
+                        </Border>
+
+                        <!-- The last 30 days in figures, each kind with its colour on the record. -->
+                        <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                            <UniformGrid x:Name="Readouts" Columns="6" />
+                        </Border>
+
+                        <!-- Why Lupa thinks so. -->
+                        <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="24,20,24,8">
+                            <StackPanel x:Name="WhyBox">
+                                <DockPanel>
+                                    <Button x:Name="MoreReasons" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="OnMoreReasons" Margin="0,-6,-8,-6" />
+                                    <TextBlock x:Name="WhyTitle" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <ItemsControl x:Name="Reasons" Margin="0,8,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" Padding="0,12">
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Lead}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" LineHeight="20" />
-                                                    <TextBlock Text="{Binding Rest}" TextWrapping="Wrap" FontSize="14" LineHeight="20" Margin="0,4,0,0"
-                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" Visibility="{Binding RestVisibility}" />
-                                                </StackPanel>
+                                            <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="0,12">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="36" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="36" Height="36" CornerRadius="18" Background="{Binding Soft}" VerticalAlignment="Top">
+                                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="16" Foreground="{Binding Tint}" HorizontalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Lead}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" LineHeight="20" />
+                                                        <TextBlock Text="{Binding Rest}" TextWrapping="Wrap" FontSize="14" LineHeight="20" Margin="0,2,0,0"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Visibility="{Binding RestVisibility}" />
+                                                    </StackPanel>
+                                                </Grid>
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <Button x:Name="MoreReasons" Style="{StaticResource Quiet}" Click="OnMoreReasons" HorizontalAlignment="Left" Margin="-8,8,0,0" />
                             </StackPanel>
-                        </Grid>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
 
