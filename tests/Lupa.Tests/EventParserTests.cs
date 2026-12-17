@@ -120,4 +120,30 @@ public class EventParserTests
         Assert.Equal("Contoso Update Service", svc.Subject);
 
         Assert.Null(EventParser.ParseApp(Xml(EventParser.ServiceManagerCrashProvider, 7036, "2026-12-10T09:55:00Z", "<Data>x</Data>")));
-    }}
+    }
+    [Fact]
+    public void Power_lost_while_shutting_down_is_not_a_crash()
+    {
+        var e = EventParser.Parse(Xml(EventParser.KernelPowerProvider, 41, "2026-11-24T10:14:06Z",
+            "<Data Name='BugcheckCode'>0</Data><Data Name='SleepInProgress'>6</Data><Data Name='PowerButtonTimestamp'>0</Data>"))!;
+        Assert.Equal(CrashKind.ShutdownCut, e.Kind);
+        Assert.False(e.IsStop);
+    }
+
+    [Fact]
+    public void Power_lost_in_use_is_still_a_sudden_reset()
+    {
+        var e = EventParser.Parse(Xml(EventParser.KernelPowerProvider, 41, "2026-12-06T15:08:36Z",
+            "<Data Name='BugcheckCode'>0</Data><Data Name='SleepInProgress'>0</Data><Data Name='PowerButtonTimestamp'>0</Data>"))!;
+        Assert.Equal(CrashKind.SuddenReset, e.Kind);
+    }
+
+    [Fact]
+    public void Nvidia_driver_error_is_a_graphics_warning()
+    {
+        var e = EventParser.Parse(Xml(EventParser.NvidiaProvider, 153, "2026-11-24T21:23:26Z",
+            "<Data>\\Device\\Video3</Data><Data>Error occurred on GPUID: 100</Data>"))!;
+        Assert.Equal(CrashKind.GpuReset, e.Kind);
+        Assert.False(e.IsStop);
+    }
+}

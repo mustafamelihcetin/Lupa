@@ -17,6 +17,7 @@ public static partial class EventParser
     public const string NvmeProvider = "stornvme";
     public const string EventLogProvider = "EventLog";
     public const string MemoryTestProvider = "Microsoft-Windows-MemoryDiagnostics-Results";
+    public const string NvidiaProvider = "nvlddmkm";
 
     /// <summary>
     /// What is worth reading, per provider: bug checks (1001), kernel power (41), unexpected shutdown (6008),
@@ -30,6 +31,7 @@ public static partial class EventParser
         (EventLogProvider, [6008]),
         (WheaProvider, [17, 18, 19, 20, 47]),
         (DisplayProvider, [4101]),
+        (NvidiaProvider, [13, 14, 153]),
         (DiskProvider, [7, 51, 153]),
         (NtfsProvider, [55]),
         (NvmeProvider, [11]),
@@ -115,6 +117,9 @@ public static partial class EventParser
             uint bc = ParseUInt(Named("BugcheckCode"));
             bool button = ParseUInt(Named("PowerButtonTimestamp")) != 0 ||
                           string.Equals(Named("LongPowerButtonPressDetected"), "true", StringComparison.OrdinalIgnoreCase);
+            // SleepInProgress holds the power state Windows was moving to; 6 is shutdown. Power lost then is a shutdown
+            // that hung or was cut short, not a crash while the PC was in use.
+            bool shuttingDown = ParseUInt(Named("SleepInProgress")) == 6;
             if (bc != 0)
             {
                 // The matching 1001 event carries the same bug check with its dump; this is the fallback.
@@ -122,7 +127,7 @@ public static partial class EventParser
                     .Select(n => Named(n) ?? "").ToList();
                 return new CrashEvent(time, CrashKind.BlueScreen, bc, ps);
             }
-            return new CrashEvent(time, button ? CrashKind.PowerButton : CrashKind.SuddenReset);
+            return new CrashEvent(time, button ? CrashKind.PowerButton : shuttingDown ? CrashKind.ShutdownCut : CrashKind.SuddenReset);
         }
 
         if (provider == WheaProvider)
@@ -133,6 +138,10 @@ public static partial class EventParser
 
         if (provider == EventLogProvider && id == 6008)
             return new CrashEvent(time, CrashKind.SuddenReset, Detail: UnexpectedShutdown);
+
+        // The NVIDIA driver's own errors (Xid, logged as 13, 14 or 153): the card or its driver faulted, often with a reset.
+        if (provider == NvidiaProvider)
+            return new CrashEvent(time, CrashKind.GpuReset, Detail: Loc.T("NVIDIA driver error", "NVIDIA sürücü hatası"));
 
         if (provider == DisplayProvider && id == 4101)
             return new CrashEvent(time, CrashKind.GpuReset, Detail: NullIfEmpty(data.ElementAtOrDefault(0)?.Value));
@@ -291,7 +300,7 @@ public static partial class EventParser
             r.Kind == CrashKind.BlueScreen && Math.Abs((e.Time - r.Time).TotalMinutes) < 10));
         // Event 6008 is written at the next boot, next to kernel-power 41 or the bug check: keep it only when it stands alone.
         result.RemoveAll(e => e.Detail == UnexpectedShutdown && result.Any(r =>
-            r != e && r.Kind is CrashKind.BlueScreen or CrashKind.SuddenReset or CrashKind.PowerButton &&
+            r != e && r.Kind is CrashKind.BlueScreen or CrashKind.SuddenReset or CrashKind.PowerButton or CrashKind.ShutdownCut &&
             r.Detail != UnexpectedShutdown && Math.Abs((e.Time - r.Time).TotalMinutes) < 10));
         // A failing or unplugged disk logs the same error dozens of times a second: one burst is one event.
         var disk = result.Where(e => e.Kind == CrashKind.DiskError).OrderBy(e => e.Time).ToList();

@@ -21,6 +21,11 @@ public enum CrashKind
     AppHang,
     /// <summary>A Windows service stopped unexpectedly (Service Control Manager 7031/7034).</summary>
     ServiceCrash,
+    /// <summary>
+    /// Power was lost while Windows was shutting down (kernel-power 41 with SleepInProgress = 6, the shutdown state):
+    /// the shutdown hung, or the power was cut before it finished. Not a crash while the PC was in use.
+    /// </summary>
+    ShutdownCut,
 }
 
 /// <summary>The part of the PC a hardware (WHEA) error came from.</summary>

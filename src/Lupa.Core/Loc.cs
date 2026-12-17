@@ -20,6 +20,7 @@ public static class Loc
         CrashKind.AppCrash => T("App crashed", "Uygulama çöktü"),
         CrashKind.AppHang => T("App stopped responding", "Uygulama yanıt vermedi"),
         CrashKind.ServiceCrash => T("Service stopped", "Hizmet durdu"),
+        CrashKind.ShutdownCut => T("Cut off while shutting down", "Kapanırken kesildi"),
         _ => k.ToString(),
     };
 
@@ -37,6 +38,8 @@ public static class Loc
                                  "Bir disk bazı verileri okuyamadı ya da yazamadı, ya da Windows diskte hasar buldu."),
         CrashKind.AppCrash => T("The app hit an error it could not handle and Windows closed it. The rest of the PC kept running.",
                                 "Uygulama başa çıkamadığı bir hataya düştü ve Windows onu kapattı. Bilgisayarın geri kalanı çalışmaya devam etti."),
+        CrashKind.ShutdownCut => T("Windows was shutting down when the power went: the shutdown hung, or the power was cut before it finished. The PC was not in use; this is not a crash.",
+                                   "Windows kapanırken elektrik gitti: ya kapanma takıldı ya da bitmeden güç kesildi. Bilgisayar kullanımda değildi; bu bir çökme değil."),
         CrashKind.AppHang => T("The app stopped responding and was closed, by you or by Windows.",
                                "Uygulama yanıt vermeyi kesti ve kapatıldı; ya sen kapattın ya da Windows."),
         CrashKind.ServiceCrash => T("A program running in the background stopped unexpectedly. Windows may have started it again.",
@@ -48,6 +51,8 @@ public static class Loc
     {
         CrashKind.SuddenReset => T("If you did not press reset: check the power supply (PSU) and power cable, and look for a freeze (RAM/CPU stability, temperatures).",
                                    "Yeniden başlatma tuşuna sen basmadıysan: güç kaynağını (PSU) ve güç kablosunu kontrol et; donmaya neyin yol açtığına bak (RAM/işlemci kararlılığı, sıcaklık)."),
+        CrashKind.ShutdownCut => T("Wait until the screen and the lights are off before switching off at the wall. If it happens by itself, turn off Fast Startup (Control Panel › Power Options).",
+                                   "Prizden kapatmadan önce ekranın ve ışıkların sönmesini bekle. Kendiliğinden oluyorsa Hızlı Başlatma'yı kapat (Denetim Masası › Güç Seçenekleri)."),
         CrashKind.PowerButton => T("Nothing to fix by itself; if the PC had frozen first, treat it like a freeze.",
                                    "Tek başına düzeltilecek bir şey yok; öncesinde donduysa donma gibi ele al."),
         CrashKind.HardwareError => T("Reset BIOS to defaults, test RAM, check temperatures. For a PCIe device: reseat it and update its firmware.",

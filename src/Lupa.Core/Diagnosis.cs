@@ -27,6 +27,12 @@ public static class Diagnosis
 
         notes.AddRange(HardwareNotes(recent));
 
+        int cuts = recent.Count(e => e.Kind == CrashKind.ShutdownCut);
+        if (cuts > 0)
+            notes.Add(Loc.T(
+                $"{cuts} time(s) the power went while Windows was shutting down. The PC was not in use, so these are not counted as crashes: wait for the shutdown to finish before switching off at the wall, or turn off Fast Startup if it happens by itself.",
+                $"Windows {cuts} kez kapanırken elektrik gitti. Bilgisayar kullanımda değildi, bu yüzden bunlar çökme sayılmadı: prizden kapatmadan önce kapanmanın bitmesini bekle, kendiliğinden oluyorsa Hızlı Başlatma'yı kapat."));
+
         if (codes.Count >= 2 && blue >= Summary.MixedCodesMinimum)
             notes.Add(Loc.T(
                 "Different stop codes each time is the classic sign of unstable RAM or CPU, rather than one bad driver. Test the RAM first.",
