@@ -23,7 +23,10 @@ public partial class MainWindow : Window
     /// <summary>Raised when closing the window only hid it: Lupa goes on in the tray.</summary>
     public event Action? HiddenToTray;
 
-    private sealed record NavEntry(string Glyph, string Label, string Status, Visibility LabelVisibility);
+    private sealed record NavEntry(string Glyph, string Label, string Status, Visibility LabelVisibility, Visibility AlertVisibility = Visibility.Collapsed)
+    {
+        public string Tip => string.IsNullOrEmpty(Status) ? Label : $"{Label}  {Status}";
+    }
     private sealed record Row(CrashEvent Event, string Title, string Sub, string When, Brush Tint, IReadOnlyList<CrashEvent>? Group = null)
     {
         public string Spoken => Sub.Length > 0 ? $"{Title}, {Sub}, {When}" : $"{Title}, {When}";
@@ -226,14 +229,14 @@ public partial class MainWindow : Window
     private void BuildNav()
     {
         int sel = NavSettings.SelectedIndex == 0 ? -1 : Math.Max(0, Nav.SelectedIndex);
-        var label = _railCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        var label = Visibility.Visible;
         int stops = _shown.Count(e => e.IsStop), warn = _shown.Count(e => !e.IsStop);
         int hw = _shown.Count(e => e.Time >= DateTime.Now.AddDays(-Summary.RecentDays) && e.Kind is CrashKind.HardwareError or CrashKind.GpuReset or CrashKind.DiskError);
         Nav.ItemsSource = new[]
         {
             new NavEntry("", Loc.T("Summary", "Özet"), "", label),
             new NavEntry("", Loc.T("Events", "Olaylar"), _current is null ? "" : $"{stops + warn}", label),
-            new NavEntry("", Loc.T("Hardware", "Donanım"), _current is null || hw == 0 ? "" : $"{hw}", label),
+            new NavEntry("", Loc.T("Hardware", "Donanım"), _current is null || hw == 0 ? "" : $"{hw}", label, hw > 0 ? Visibility.Visible : Visibility.Collapsed),
             new NavEntry("", Loc.T("Changes", "Değişiklikler"), _current is null ? "" : $"{_current.Changes.Count}", label),
         };
         Nav.SelectedIndex = sel;
@@ -324,19 +327,11 @@ public partial class MainWindow : Window
         Headline.Text = v.Headline;
         FirstStep.Text = v.FirstStep;
         StepLabel.Text = v.Level == VerdictLevel.Calm ? Loc.T("Nothing to do", "Yapılacak bir şey yok") : Loc.T("First step", "İlk adım");
-        Tried.Visibility = v.Level != VerdictLevel.Calm && !_demo ? Visibility.Visible : Visibility.Collapsed;
+        TriedRow.Visibility = v.Level != VerdictLevel.Calm && !_demo ? Visibility.Visible : Visibility.Collapsed;
 
         // The chip names the kind of trouble; the card takes its colour, faintly, so the page says at a glance what it is about.
         CauseKind? top = v.Level == VerdictLevel.Calm ? null : v.Cause ?? (split.Count > 0 ? split[0].Kind : null);
 
-        // If the first step does not help: the next cause in the evidence, and its usual first step.
-        var next = Summary.NextCause(v, split);
-        NextBox.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
-        if (next is not null)
-        {
-            NextLabel.Text = Loc.T($"If that does not help · {Causes.Name(next.Kind)} ({next.Share * 100:0}%)", $"İşe yaramazsa · {Causes.Name(next.Kind)} (%{next.Share * 100:0})");
-            NextStep.Text = Causes.Step(next.Kind);
-        }
         Color chip = top is { } k ? HueColor(HueOf(k)) : ((SolidColorBrush)Green).Color;
         KindGlyph.Text = top is { } k2 ? HueGlyph(HueOf(k2)) : "\uE73E";
         KindText.Text = top switch
@@ -351,14 +346,8 @@ public partial class MainWindow : Window
         KindText.Foreground = KindGlyph.Foreground = new SolidColorBrush(chip);
         KindChip.Background = new SolidColorBrush(Color.FromArgb(IsDark ? (byte)0x22 : (byte)0x16, chip.R, chip.G, chip.B));
         KindChip.BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, chip.R, chip.G, chip.B));
-        // The card glows faintly in the brand's blue (the icon's plate), the same for every verdict.
-        var brand = Color.FromRgb(0x2B, 0x86, 0xD8);
-        HeroGlow.Background = new LinearGradientBrush(
-            new GradientStopCollection
-            {
-                new(Color.FromArgb(IsDark ? (byte)0x33 : (byte)0x14, brand.R, brand.G, brand.B), 0),
-                new(Color.FromArgb(0, brand.R, brand.G, brand.B), 0.9),
-            }, new Point(0, 0), new Point(1, 1));
+        Greeting.Text = Loc.T("Last 30 days of records", "Son 30 günün kayıtları");
+        ShowTodo(v, split);
 
         // The first step's own tool, one click away.
         (string Label, string Target)? act = top switch
@@ -532,30 +521,107 @@ public partial class MainWindow : Window
             (CrashKind.GpuReset, Loc.T("graphics resets", "ekran kartı sıfırlama")),
             (CrashKind.DiskError, Loc.T("disk errors", "disk hatası")),
         };
-        foreach (var (kind, label) in items)
-        {
-            int n = recent.Count(e => e.Kind == kind);
-            var cell = new StackPanel { Orientation = Orientation.Horizontal };
-            cell.Children.Add(IconTile(HueOf(kind), 40, 10, 18, muted: n == 0));
-            var text = new StackPanel { Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            var figure = Figure(n.ToString(), 28);
-            figure.FontWeight = FontWeights.SemiBold; figure.LineHeight = 32; figure.Foreground = n > 0 ? Ink : Ink3;
-            text.Children.Add(figure);
-            text.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = n > 0 ? Ink2 : Ink3, TextTrimming = TextTrimming.CharacterEllipsis });
-            cell.Children.Add(text);
-            var box = new Border { Child = cell, Padding = new Thickness(20, 16, 12, 16), BorderBrush = HairBrush };
-            AutomationProperties.SetName(box, $"{label}: {n}");
-            Readouts.Children.Add(box);
-        }
+        foreach (var (kind, label) in items.Take(1).Concat(items.Skip(1).Take(1)))
+            Readouts.Children.Add(StatTile(HueOf(kind), label, recent.Count(e => e.Kind == kind)));
+        Readouts.Children.Add(StatTile(Hue.Hardware, Loc.T("hardware warnings", "donanım uyarısı"),
+            recent.Count(e => e.Kind is CrashKind.HardwareError or CrashKind.GpuReset or CrashKind.DiskError)));
+        Readouts.Children.Add(StatTile(Hue.Power, Loc.T("forced power-offs", "zorla kapatma"), recent.Count(e => e.Kind == CrashKind.PowerButton)));
         FrameReadouts();
     }
 
-    /// <summary>Hairlines between the figure cells, for six in a row or two rows of three.</summary>
-    private void FrameReadouts()
+    private void FrameReadouts() { }
+
+    /// <summary>A Kestrel-style stat tile: icon and caption, the figure, and a thin bar in the kind's colour.</summary>
+    private Border StatTile(Hue hue, string label, int n)
     {
-        int cols = Readouts.Columns;
-        for (int i = 0; i < Readouts.Children.Count; i++)
-            if (Readouts.Children[i] is Border b) b.BorderThickness = new Thickness(i % cols == 0 ? 0 : 1, i >= cols ? 1 : 0, 0, 0);
+        var c = HueColor(hue);
+        var head = new StackPanel { Orientation = Orientation.Horizontal };
+        head.Children.Add(new TextBlock { Text = HueGlyph(hue), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14, Foreground = n > 0 ? new SolidColorBrush(c) : Ink3, VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(new TextBlock { Text = label, FontSize = 13, Foreground = Ink2, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        var figure = new TextBlock { Text = n.ToString(), FontSize = 23, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 8), Foreground = n > 0 ? Ink : Ink3 };
+        var track = new Grid { Height = 3 };
+        track.Children.Add(new Border { CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(Color.FromArgb(0x26, c.R, c.G, c.B)) });
+        track.Children.Add(new Border { CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(c), HorizontalAlignment = HorizontalAlignment.Left,
+                                        Width = n == 0 ? 0 : Math.Min(1, 0.15 + n / 10.0) * 120 });
+        var stack = new StackPanel();
+        stack.Children.Add(head); stack.Children.Add(figure); stack.Children.Add(track);
+        var box = new Border { Child = stack, Padding = new Thickness(21, 13, 21, 15), Margin = new Thickness(6), CornerRadius = new CornerRadius(13),
+                               Background = R("CardBackgroundFillColorDefaultBrush", Colors.Transparent), BorderBrush = HairBrush, BorderThickness = new Thickness(1) };
+        AutomationProperties.SetName(box, $"{label}: {n}");
+        return box;
+    }
+
+    /// <summary>The dial: 30 segments, one per day, oldest at twelve o'clock; a day with a stop takes its kind's colour.</summary>
+    private void DrawDial()
+    {
+        Dial.Children.Clear();
+        var today = DateTime.Today;
+        double size = 168, r = 78, cx = size / 2, cy = size / 2, gap = 2.2;
+        var track = R("ControlStrongStrokeColorDefaultBrush", Colors.Gray);
+        var tc = ((SolidColorBrush)track).Color;
+        int stops = 0;
+        for (int i = 0; i < 30; i++)
+        {
+            var day = today.AddDays(i - 29);
+            var evs = _shown.Where(e => e.Time.Date == day).ToList();
+            var stop = evs.Where(e => e.IsStop).OrderByDescending(e => e.Kind == CrashKind.BlueScreen).FirstOrDefault();
+            stops += evs.Count(e => e.IsStop);
+            Brush stroke = stop is not null ? new SolidColorBrush(HueColor(HueOf(stop.Kind)))
+                         : evs.Count > 0 ? new SolidColorBrush(Color.FromArgb(0x99, tc.R, tc.G, tc.B))
+                         : new SolidColorBrush(Color.FromArgb(0x30, tc.R, tc.G, tc.B));
+            double a0 = (i * 12 + gap / 2 - 90) * Math.PI / 180, a1 = ((i + 1) * 12 - gap / 2 - 90) * Math.PI / 180;
+            var fig = new PathFigure { StartPoint = new Point(cx + r * Math.Cos(a0), cy + r * Math.Sin(a0)) };
+            fig.Segments.Add(new ArcSegment(new Point(cx + r * Math.Cos(a1), cy + r * Math.Sin(a1)), new Size(r, r), 0, false, SweepDirection.Clockwise, true));
+            Dial.Children.Add(new System.Windows.Shapes.Path { Data = new PathGeometry([fig]), Stroke = stroke, StrokeThickness = stop is not null ? 12 : 10 });
+        }
+        DialCount.Text = stops.ToString();
+        DialLabel.Text = Loc.T("stops · 30 days", "kapanma · 30 gün");
+    }
+
+    /// <summary>The to-do rows under the tried row: the next cause to look at, cut shutdowns, and so on.</summary>
+    private void ShowTodo(Verdict v, IReadOnlyList<CauseShare> split)
+    {
+        TodoList.Children.Clear();
+        DrawDial();
+        var next = Summary.NextCause(v, split);
+        if (next is not null)
+            TodoList.Children.Add(TodoRow(HueOf(next.Kind), Causes.Step(next.Kind),
+                Loc.T($"If the first step does not help · {Causes.Name(next.Kind)} ({next.Share * 100:0}%)", $"İlk adım işe yaramazsa · {Causes.Name(next.Kind)} (%{next.Share * 100:0})"), null, null));
+        int cuts = _shown.Count(e => e.Kind == CrashKind.ShutdownCut && e.Time >= DateTime.Now.AddDays(-Summary.RecentDays));
+        if (cuts > 0)
+            TodoList.Children.Add(TodoRow(Hue.Power, Loc.T($"{cuts} shutdowns were cut short", $"{cuts} kapanma yarıda kesildi"), Diagnosis.ShutdownAdvice(),
+                Loc.T("Open power options", "Güç seçeneklerini aç"), "control.exe|/name Microsoft.PowerOptions /page pageGlobalSettings"));
+        if (v.Level != VerdictLevel.Calm && TriedRow.Visibility != Visibility.Visible)
+            TodoList.Children.Insert(0, TodoRow(Hue.Info, Loc.T("First step", "İlk adım"), v.FirstStep, null, null));
+        TodoTitle.Text = Loc.T("What to do", "Ne yapmalı");
+        if (TodoList.Children.Count == 0 && TriedRow.Visibility != Visibility.Visible)
+            TodoList.Children.Add(TodoRow(Hue.Info, Loc.T("Nothing to do right now", "Şu an yapılacak bir şey yok"), Loc.T("Lupa keeps reading the records.", "Lupa kayıtları okumaya devam ediyor."), null, null));
+        TriedTitle.Text = Loc.T("Tried the first step? Mark it", "İlk adımı denediysen işaretle");
+        if (string.IsNullOrEmpty(AttemptText.Text)) AttemptText.Text = Loc.T("In a week Lupa tells you whether the crashes eased.", "Lupa bir hafta sonra çökmelerin azalıp azalmadığını söyler.");
+    }
+
+    private Border TodoRow(Hue hue, string title, string detail, string? action, string? target)
+    {
+        var c = HueColor(hue);
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var icon = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left,
+                                Background = new SolidColorBrush(Color.FromArgb(0x26, c.R, c.G, c.B)),
+                                Child = new TextBlock { Text = HueGlyph(hue), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13, Foreground = new SolidColorBrush(c), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+        g.Children.Add(icon);
+        var text = new StackPanel { Margin = new Thickness(4, 2, 16, 0) };
+        text.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        text.Children.Add(new TextBlock { Text = detail, FontSize = 13, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap, Foreground = Ink2 });
+        Grid.SetColumn(text, 1); g.Children.Add(text);
+        if (action is not null && target is not null)
+        {
+            var b = new Button { Content = action, Style = (Style)FindResource("Secondary"), VerticalAlignment = VerticalAlignment.Center, Tag = target };
+            b.Click += (_, _) => { var parts = target.Split('|'); try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(parts[0], parts.Length > 1 ? parts[1] : "") { UseShellExecute = true }); } catch { } };
+            Grid.SetColumn(b, 2); g.Children.Add(b);
+        }
+        return new Border { Child = g, Padding = new Thickness(18, 14, 18, 14), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = HairBrush };
     }
 
     private static string StopsWord(int n) => Loc.T(n == 1 ? "1 stop" : $"{n} stops", $"{n} kapanma");
@@ -1123,6 +1189,29 @@ public partial class MainWindow : Window
             Set("AccentTextFillColorPrimaryBrush", 0xFF0F5BAA); // blue, dark enough for text on white
             Set("TextOnAccentFillColorPrimaryBrush", 0xFFF6F1E7); // ivory on blue
         }
+        // Surfaces as Kestrel's: opaque, faintly tinted; Kestrel's are warm, Lupa's lean to the plate's cool blue.
+        uint bg = dark ? 0xFF16191Du : 0xFFE6EAEFu;
+        Set("ApplicationBackgroundBrush", bg);
+        Set("SolidBackgroundFillColorBaseBrush", bg);
+        Set("LayerFillColorDefaultBrush", dark ? 0x4D1F2329u : 0x80F2F5F8u);
+        Set("CardBackgroundFillColorDefaultBrush", dark ? 0xFF20252Bu : 0xFFF4F6F9u);
+        Set("CardStrokeColorDefaultBrush", dark ? 0x1FD0E8FFu : 0x1A0C2D5Cu);
+        Background = (Brush)Resources["ApplicationBackgroundBrush"];
+        DrawLens();
+    }
+
+    /// <summary>The lens: concentric hairline rings in the lower right, as Kestrel's contour lines.</summary>
+    private void DrawLens()
+    {
+        Lens.Children.Clear();
+        var stroke = (Brush)Resources["AccentTextFillColorPrimaryBrush"];
+        for (int i = 1; i <= 9; i++)
+        {
+            double r = 60 + i * 52;
+            var e = new Ellipse { Width = r * 2, Height = r * 2, Stroke = stroke, StrokeThickness = i == 4 ? 3 : 1.4 };
+            Canvas.SetLeft(e, 860 - r); Canvas.SetTop(e, 880 - r);
+            Lens.Children.Add(e);
+        }
     }
 
     // ---- settings ----
@@ -1354,23 +1443,24 @@ public partial class MainWindow : Window
         if (collapse != _railCollapsed)
         {
             _railCollapsed = collapse;
-            RailColumn.Width = new GridLength(collapse ? 64 : 232);
+            
             ModeLabel.Visibility = collapse ? Visibility.Collapsed : Visibility.Visible;
             Status.Visibility = collapse ? Visibility.Collapsed : Visibility.Visible;
             
             ((FrameworkElement)ModePlain.Parent).Parent.SetValue(VisibilityProperty, collapse ? Visibility.Collapsed : Visibility.Visible);
             BuildNav();
         }
-        double content = w - (collapse ? 64 : 232) - 64;
+        double content = w - 88 - 64;
 
-        // The finding and its evidence sit side by side, or one under the other when the column is narrow.
-        bool stack = content < 880;
-        HeroRight.Width = stack ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
-        Grid.SetRow(HeroSide, stack ? 1 : 0);
-        Grid.SetColumn(HeroSide, stack ? 0 : 1);
-        HeroSide.BorderThickness = stack ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
-        HeroGlow.CornerRadius = stack ? new CornerRadius(11, 11, 0, 0) : new CornerRadius(11, 0, 0, 11);
-        int cols = content < 760 ? 3 : 6;
+        // The evidence column sits beside the to-do list, or under it when the page is narrow.
+        bool stack = content < 1000;
+        SideCol.Width = new GridLength(stack ? 0 : 380);
+        SideGap.Width = new GridLength(stack ? 0 : 34);
+        Grid.SetColumn(Side, stack ? 0 : 2);
+        Grid.SetRow(Side, stack ? 1 : 0);
+        Side.Margin = new Thickness(0, stack ? 34 : 0, 0, 0);
+        DialHost.Visibility = content < 640 ? Visibility.Collapsed : Visibility.Visible;
+        int cols = content < 700 ? 2 : 4;
         if (Readouts.Columns != cols) { Readouts.Columns = cols; FrameReadouts(); }
 
         bool narrow = content < 820;

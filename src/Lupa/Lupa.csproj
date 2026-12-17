@@ -27,6 +27,8 @@
     <Resource Include="Assets\lupa.ico" />
     <Resource Include="Assets\lupa.png" />
     <Resource Include="Assets\lupa-small.png" />
+    <Resource Include="Fonts\DMSerifDisplay-Regular.ttf" />
+    <None Include="Fonts\OFL-DMSerifDisplay.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
