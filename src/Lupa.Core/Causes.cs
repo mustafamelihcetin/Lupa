@@ -54,6 +54,21 @@ public static class Causes
                     .OrderByDescending(c => c.Share).ToList();
     }
 
+    /// <summary>The usual first thing to try for each cause, for the "if that does not help" step.</summary>
+    public static string Step(CauseKind k) => k switch
+    {
+        CauseKind.Hardware => Loc.T("Test the RAM with MemTest86 or TestMem5, with BIOS overclocks (XMP/EXPO, PBO) at defaults.",
+                                    "RAM'i MemTest86 ya da TestMem5 ile test et; BIOS hız aşırtmalarını (XMP/EXPO, PBO) varsayılana al."),
+        CauseKind.Driver => Loc.T("Update or roll back the drivers that changed most recently (graphics, chipset, network).",
+                                  "En son değişen sürücüleri güncelle ya da geri al (ekran kartı, yonga seti, ağ)."),
+        CauseKind.Power => Loc.T("Check the power supply (PSU) and its cables, and watch temperatures under load.",
+                                 "Güç kaynağını (PSU) ve kablolarını kontrol et; yük altında sıcaklıkları izle."),
+        CauseKind.Graphics => Loc.T("Reinstall the graphics driver cleanly (DDU) and remove any GPU overclock.",
+                                    "Ekran kartı sürücüsünü temiz kur (DDU); ekran kartı hız aşırtmasını kaldır."),
+        _ => Loc.T("Back up, then check the disk's health with CrystalDiskInfo or its maker's tool.",
+                   "Yedek al, sonra diskin sağlığını CrystalDiskInfo ya da üreticisinin aracıyla kontrol et."),
+    };
+
     public static string Name(CauseKind k) => k switch
     {
         CauseKind.Hardware => Loc.T("RAM or CPU", "RAM ya da işlemci"),

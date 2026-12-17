@@ -294,9 +294,9 @@ public partial class MainWindow : Window
             notes.Add(Loc.T($"Windows lets only administrators open the {locked} newest crash dump(s). Stop codes still come from the log, but the driver at fault can't be found without them.",
                             $"Windows en yeni {locked} döküm dosyasını yalnız yöneticilerin açmasına izin veriyor. Durdurma kodları yine günlükten okunuyor ama bu dosyalar açılmadan suçlu sürücü bulunamaz."));
         _notes = notes;
-        _verdict = Summary.Decide(sorted, now, snap.MemoryTests);
-
         var split = Causes.Split(sorted, now, snap.MemoryTests);
+        _verdict = Summary.Calibrate(Summary.Decide(sorted, now, snap.MemoryTests), split);
+
         ShowVerdict(_verdict, split);
         ShowAttempt();
         ShowCauses(split);
@@ -327,7 +327,16 @@ public partial class MainWindow : Window
         Tried.Visibility = v.Level != VerdictLevel.Calm && !_demo ? Visibility.Visible : Visibility.Collapsed;
 
         // The chip names the kind of trouble; the card takes its colour, faintly, so the page says at a glance what it is about.
-        CauseKind? top = v.Level == VerdictLevel.Calm || split.Count == 0 ? null : split[0].Kind;
+        CauseKind? top = v.Level == VerdictLevel.Calm ? null : v.Cause ?? (split.Count > 0 ? split[0].Kind : null);
+
+        // If the first step does not help: the next cause in the evidence, and its usual first step.
+        var next = Summary.NextCause(v, split);
+        NextBox.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
+        if (next is not null)
+        {
+            NextLabel.Text = Loc.T($"If that does not help · {Causes.Name(next.Kind)} ({next.Share * 100:0}%)", $"İşe yaramazsa · {Causes.Name(next.Kind)} (%{next.Share * 100:0})");
+            NextStep.Text = Causes.Step(next.Kind);
+        }
         Color chip = top is { } k ? HueColor(HueOf(k)) : ((SolidColorBrush)Green).Color;
         KindGlyph.Text = top is { } k2 ? HueGlyph(HueOf(k2)) : "\uE73E";
         KindText.Text = top switch
@@ -583,7 +592,14 @@ public partial class MainWindow : Window
         Add(new Rectangle { Width = w - bx, Height = baseY + 8, RadiusX = 8, RadiusY = 8, Fill = new SolidColorBrush(Color.FromArgb(0x12, lc.R, lc.G, lc.B)),
                             Stroke = new SolidColorBrush(Color.FromArgb(0x55, lc.R, lc.G, lc.B)), StrokeDashArray = [3, 3], StrokeThickness = 1 }, bx, 0);
         int stops30 = _shown.Count(e => e.IsStop && e.Time.Date >= focusFrom);
-        Add(new TextBlock { Text = $"{Loc.T("Last 30 days", "Son 30 gün")} · {StopsWord(stops30)}", FontSize = 12, Foreground = link }, bx + 10, 6);
+        // Better or worse: the 30 days before, when the records reach back that far.
+        string trend = "";
+        if (_historyStart.Date <= today.AddDays(-59))
+        {
+            int before = _shown.Count(e => e.IsStop && e.Time.Date >= today.AddDays(-59) && e.Time.Date < focusFrom);
+            trend = " · " + Loc.T($"30 days before: {before}", $"önceki 30 gün: {before}");
+        }
+        Add(new TextBlock { Text = $"{Loc.T("Last 30 days", "Son 30 gün")} · {StopsWord(stops30)}{trend}", FontSize = 12, Foreground = link }, bx + 10, 6);
 
         double bw = Math.Clamp(slot - 2, 2, 12);
         var tick = new SolidColorBrush(Color.FromArgb(0x30, ((SolidColorBrush)Ink3).Color.R, ((SolidColorBrush)Ink3).Color.G, ((SolidColorBrush)Ink3).Color.B));

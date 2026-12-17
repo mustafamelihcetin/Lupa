@@ -6,7 +6,8 @@ public enum VerdictLevel { Calm, Warning, Serious }
 public enum Confidence { Weak, Moderate, Strong }
 
 /// <summary>The one answer the screen leads with: the most likely cause, how sure that is, and the first thing to do.</summary>
-public sealed record Verdict(VerdictLevel Level, string Headline, string FirstStep, Confidence? Confidence = null);
+/// <param name="Cause">What the verdict blames, when it blames one kind of thing: it names the page's chip and the tool to open.</param>
+public sealed record Verdict(VerdictLevel Level, string Headline, string FirstStep, Confidence? Confidence = null, CauseKind? Cause = null);
 
 /// <summary>One week of the timeline.</summary>
 public sealed record WeekBucket(DateTime Start, int BlueScreens, int Resets, int Other)
@@ -34,7 +35,7 @@ public static class Summary
                 Loc.T("Windows Memory Diagnostic found RAM errors", "Windows Bellek Tanılama RAM hatası buldu"),
                 Loc.T("Turn off EXPO/XMP and test each RAM stick on its own; replace the one that fails.",
                       "EXPO/XMP'yi kapat ve RAM'leri tek tek test et; hata veren modülü değiştir."),
-                Confidence.Strong);
+                Confidence.Strong, CauseKind.Hardware);
 
         if (stops.Count == 0) return Quiet(recent);
 
@@ -49,7 +50,7 @@ public static class Summary
             return new Verdict(level,
                 Loc.T($"Most likely a driver: {r.Key}", $"Büyük olasılıkla bir sürücü: {r.Key}"),
                 Loc.T($"Update, roll back or remove the software that installed {r.Key}.", $"{r.Key} sürücüsünü kuran yazılımı güncelle, geri al ya da kaldır."),
-                r.Any(d => d.Prime!.Source == EvidenceSource.BugCheckAddress) ? Confidence.Strong : Confidence.Moderate);
+                r.Any(d => d.Prime!.Source == EvidenceSource.BugCheckAddress) ? Confidence.Strong : Confidence.Moderate, CauseKind.Driver);
 
         var whea = recent.Where(e => e.Kind == CrashKind.HardwareError).ToList();
         bool wheaSerious = whea.Any(e => e.Whea is null || e.Whea.Fatal || e.Whea.Part is HardwarePart.Cpu or HardwarePart.Memory);
@@ -61,12 +62,12 @@ public static class Summary
                     Loc.T($"Most likely the CPU: errors keep coming from core {cores[0]}", $"Büyük olasılıkla işlemci: hatalar hep {cores[0]} numaralı çekirdekten geliyor"),
                     Loc.T("Remove CPU overclocks and PBO/Curve Optimizer offsets, update the BIOS. If it continues at stock settings, the CPU may need a warranty claim.",
                           "İşlemci hız aşırtmasını ve PBO/Curve Optimizer ayarlarını kaldır, BIOS'u güncelle. Varsayılan ayarlarda sürerse işlemci için garantiye başvurmak gerekebilir."),
-                    Confidence.Strong);
+                    Confidence.Strong, CauseKind.Hardware);
             return new Verdict(level,
                 Loc.T("Most likely hardware: the hardware itself reported errors", "Büyük olasılıkla donanım: donanımın kendisi hata bildirdi"),
                 Loc.T("Reset BIOS overclocks (XMP/EXPO, PBO) to defaults, then test the RAM with MemTest86 or TestMem5.",
                       "BIOS hız aşırtmalarını (XMP/EXPO, PBO) varsayılana al, ardından RAM'i MemTest86 ya da TestMem5 ile test et."),
-                Confidence.Strong);
+                Confidence.Strong, CauseKind.Hardware);
         }
 
         int blue = stops.Count(e => e.Kind == CrashKind.BlueScreen);
@@ -78,7 +79,7 @@ public static class Summary
                 Loc.T("Most likely hardware instability (RAM or CPU)", "Büyük olasılıkla donanım kararsızlığı (RAM ya da işlemci)"),
                 Loc.T("Test the RAM with MemTest86 or TestMem5; reset BIOS overclocks (XMP/EXPO, PBO) to defaults while testing.",
                       "RAM'i MemTest86 ya da TestMem5 ile test et; test sırasında BIOS hız aşırtmalarını (XMP/EXPO, PBO) varsayılana al."),
-                kernelOnly && codes >= 2 ? Confidence.Strong : Confidence.Moderate);
+                kernelOnly && codes >= 2 ? Confidence.Strong : Confidence.Moderate, CauseKind.Hardware);
 
         int gpu = recent.Count(e => e.Kind == CrashKind.GpuReset);
         bool gpuCodes = stops.Any(e => e.BugCheckCode is 0x116 or 0x117 or 0x119 or 0x141);
@@ -87,27 +88,27 @@ public static class Summary
                 Loc.T("Most likely the graphics driver or card", "Büyük olasılıkla ekran kartı ya da sürücüsü"),
                 Loc.T("Reinstall the graphics driver cleanly (DDU, then the latest or the previous stable version); remove any GPU overclock.",
                       "Ekran kartı sürücüsünü temiz kur (DDU, ardından en son ya da bir önceki kararlı sürüm); ekran kartı hız aşırtmasını kaldır."),
-                Confidence.Moderate);
+                Confidence.Moderate, CauseKind.Graphics);
 
         if (codes == 1 && blue >= 2)
             return new Verdict(level,
                 Loc.T("Most likely one driver or device", "Büyük olasılıkla tek bir sürücü ya da cihaz"),
                 Loc.T("Update or roll back the drivers that changed most recently (GPU, chipset, network).",
                       "En son değişen sürücüleri güncelle ya da geri al (ekran kartı, yonga seti, ağ)."),
-                Confidence.Moderate);
+                Confidence.Moderate, CauseKind.Driver);
 
         if (recent.Any(e => e.Kind == CrashKind.DiskError))
             return new Verdict(level,
                 Loc.T("Possibly the disk: it reported errors around the crashes", "Disk olabilir: çökmelerin çevresinde hata bildirdi"),
                 Loc.T("Back up now, then check the disk's health with its maker's tool or CrystalDiskInfo.",
                       "Önce yedek al, sonra diskin sağlığını üreticisinin aracıyla ya da CrystalDiskInfo ile kontrol et."),
-                Confidence.Moderate);
+                Confidence.Moderate, CauseKind.Disk);
 
         if (stops.Count(e => e.Kind == CrashKind.SuddenReset) >= 3)
             return new Verdict(level,
                 Loc.T("Hard freezes or power loss", "Tam donma ya da güç kaybı"),
                 Loc.T("Check the power supply (PSU) and power cable; watch temperatures under load.", "Güç kaynağını (PSU) ve güç kablosunu kontrol et; yük altında sıcaklıkları izle."),
-                Confidence.Weak);
+                Confidence.Weak, CauseKind.Power);
 
         return new Verdict(VerdictLevel.Warning,
             Loc.T("Isolated crashes, no clear pattern yet", "Tek tük çökmeler, henüz net bir örüntü yok"),
@@ -147,6 +148,23 @@ public static class Summary
             Loc.T("No crashes in the last 30 days", "Son 30 günde çökme yok"),
             Loc.T("Nothing to do. Lupa keeps watching.", "Yapılacak bir şey yok. Lupa izlemeye devam ediyor."));
     }
+
+    /// <summary>
+    /// The verdict never sounds surer than the evidence split beside it: "strong" needs a clear lead (60% or more, 25 points
+    /// ahead of the next cause), "moderate" a lead of 10 points from 40%. A two-way split is said to be one.
+    /// </summary>
+    public static Verdict Calibrate(Verdict v, IReadOnlyList<CauseShare> split)
+    {
+        if (v.Confidence is not { } c || split.Count < 2) return v;
+        double top = split[0].Share, gap = top - split[1].Share;
+        var cap = top >= 0.6 && gap >= 0.25 ? Confidence.Strong : top >= 0.4 && gap >= 0.1 ? Confidence.Moderate : Confidence.Weak;
+        return c > cap ? v with { Confidence = cap } : v;
+    }
+
+    /// <summary>What to try if the first step does not help: the strongest other cause, when it carries real weight.</summary>
+    public static CauseShare? NextCause(Verdict v, IReadOnlyList<CauseShare> split) =>
+        v.Level == VerdictLevel.Calm ? null
+        : split.Where(s => s.Kind != (v.Cause ?? split.FirstOrDefault()?.Kind)).FirstOrDefault(s => s.Share >= 0.15);
 
     public static string ConfidenceName(Confidence c) => c switch
     {

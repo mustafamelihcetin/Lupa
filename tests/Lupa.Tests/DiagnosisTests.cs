@@ -117,3 +117,45 @@ public class SummaryTests
         Assert.Equal(3, weeks.Sum(w => w.Total));
     }
 }
+
+public class CalibrationTests
+{
+    private static Verdict Strong(CauseKind k) => new(VerdictLevel.Serious, "h", "s", Confidence.Strong, k);
+
+    [Fact]
+    public void A_two_way_split_is_at_most_moderate_evidence()
+    {
+        var split = new[] { new CauseShare(CauseKind.Hardware, 0.48, 5), new CauseShare(CauseKind.Power, 0.34, 8), new CauseShare(CauseKind.Disk, 0.18, 2) };
+        Assert.Equal(Confidence.Moderate, Summary.Calibrate(Strong(CauseKind.Hardware), split).Confidence);
+    }
+
+    [Fact]
+    public void A_clear_lead_keeps_strong_evidence()
+    {
+        var split = new[] { new CauseShare(CauseKind.Driver, 0.93, 6), new CauseShare(CauseKind.Graphics, 0.05, 1) };
+        Assert.Equal(Confidence.Strong, Summary.Calibrate(Strong(CauseKind.Driver), split).Confidence);
+    }
+
+    [Fact]
+    public void Calibration_never_raises_confidence()
+    {
+        var weak = new Verdict(VerdictLevel.Warning, "h", "s", Confidence.Weak, CauseKind.Power);
+        var split = new[] { new CauseShare(CauseKind.Power, 0.9, 6), new CauseShare(CauseKind.Disk, 0.1, 1) };
+        Assert.Equal(Confidence.Weak, Summary.Calibrate(weak, split).Confidence);
+    }
+
+    [Fact]
+    public void Next_step_is_the_strongest_other_cause()
+    {
+        var split = new[] { new CauseShare(CauseKind.Hardware, 0.48, 5), new CauseShare(CauseKind.Power, 0.34, 8), new CauseShare(CauseKind.Disk, 0.18, 2) };
+        Assert.Equal(CauseKind.Power, Summary.NextCause(Strong(CauseKind.Hardware), split)?.Kind);
+        Assert.Equal(CauseKind.Hardware, Summary.NextCause(Strong(CauseKind.Power), split)?.Kind);
+    }
+
+    [Fact]
+    public void No_next_step_when_the_rest_is_noise()
+    {
+        var split = new[] { new CauseShare(CauseKind.Driver, 0.93, 6), new CauseShare(CauseKind.Graphics, 0.05, 1) };
+        Assert.Null(Summary.NextCause(Strong(CauseKind.Driver), split));
+    }
+}
