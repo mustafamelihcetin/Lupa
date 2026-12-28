@@ -1191,15 +1191,15 @@ public partial class MainWindow : Window
             Set("AccentFillColorDefaultBrush", 0xFFEFE9DD);   // the wolf's ivory
             Set("AccentFillColorSecondaryBrush", 0xFFF6F1E7);
             Set("AccentFillColorTertiaryBrush", 0xFFDDD6C8);
-            Set("AccentTextFillColorPrimaryBrush", 0xFF8CC4F5); // the plate's blue, lifted for dark
+            Set("AccentTextFillColorPrimaryBrush", 0xFF8CC3FC); // the plate's blue, lifted for dark
             Set("TextOnAccentFillColorPrimaryBrush", 0xFF0C2D5C); // deep blue on ivory
         }
         else
         {
-            Set("AccentFillColorDefaultBrush", 0xFF1555A0);   // the plate's deep blue
-            Set("AccentFillColorSecondaryBrush", 0xFF1D62B0);
-            Set("AccentFillColorTertiaryBrush", 0xFF2A6EBB);
-            Set("AccentTextFillColorPrimaryBrush", 0xFF0F5BAA); // blue, dark enough for text on white
+            Set("AccentFillColorDefaultBrush", 0xFF0164B4);   // the plate's deep blue
+            Set("AccentFillColorSecondaryBrush", 0xFF0F6FBF);
+            Set("AccentFillColorTertiaryBrush", 0xFF015AA2);
+            Set("AccentTextFillColorPrimaryBrush", 0xFF0164B4); // blue, dark enough for text on white
             Set("TextOnAccentFillColorPrimaryBrush", 0xFFF6F1E7); // ivory on blue
         }
         // Surfaces as Kestrel's: opaque, faintly tinted; Kestrel's are warm, Lupa's lean to the plate's cool blue.

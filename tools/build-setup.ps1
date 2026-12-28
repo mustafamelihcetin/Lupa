@@ -1,6 +1,6 @@
 ﻿# Publishes self-contained Lupa (no .NET install needed) and builds the installer.
 # Output: artifacts\Lupa-Setup-<version>.exe
-param([string]$Version = "1.3.0", [string]$Iscc = "")
+param([string]$Version = "1.3.1", [string]$Iscc = "")
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot\.."
 $pub = Join-Path $root "artifacts\publish"
